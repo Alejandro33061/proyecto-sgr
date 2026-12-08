@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Semáforo de Cumplimiento - Muni La Serena</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <link href="style.css" rel="stylesheet">
+    <style>
+        .semaforo-card {
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .semaforo-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+        }
+        .luz-semaforo {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.25);
+        }
+        .luz-verde { background-color: #16a34a; box-shadow: 0 0 12px rgba(22, 163, 74, 0.65); }
+        .luz-amarilla { background-color: #eab308; box-shadow: 0 0 12px rgba(234, 179, 8, 0.65); }
+        .luz-roja { background-color: #dc2626; box-shadow: 0 0 12px rgba(220, 38, 38, 0.65); }
+
+        .pagination .page-item.active .page-link {
+            background-color: #8B1E28;
+            border-color: #8B1E28;
+            color: #ffffff;
+        }
+        .pagination .page-link { color: #0d6efd; }
+    </style>
+</head>
+<body class="min-vh-100" style="background-color: #f4f6f9;">
+
+    <div id="navbar-container"></div>
+
+    <div class="container-fluid px-4 mt-4 mb-5" style="max-width: 1400px;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h3 style="color: #8B1E28;" class="m-0 fw-bold">🚦 Semáforo de Cumplimiento por Delegación</h3>
+                <p class="text-muted m-0 small">Evaluación por metas propias de cada delegación (+1 punto por meta cumplida / -1 punto por reclamo).</p>
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-sm btn-outline-secondary bg-white" onclick="cargarTodoSemaforo()">
+                    🔄 Actualizar Indicadores
+                </button>
+                <button class="btn btn-sm text-white fw-semibold px-3" style="background-color: #8B1E28;" onclick="abrirModalAusencia()">
+                    + Registrar Ausencia / Licencia
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-3" id="contenedorTarjetasSemaforo">
+            <div class="col-12 text-center py-4 text-muted">Cargando indicadores de delegaciones...</div>
+        </div>
+
+        <div class="card p-2 px-3 shadow-sm border-0 mt-3 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="text-muted small fw-bold" id="infoPaginacionSemaforo">
+                    Mostrando 0 a 0 de 0 delegaciones
+                </div>
+                <nav aria-label="Paginación de delegaciones">
+                    <ul class="pagination pagination-sm m-0" id="paginadorSemaforo"></ul>
+                </nav>
+            </div>
+        </div>
+
+        <div class="card p-3 shadow-sm border-0">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h6 class="fw-bold m-0" style="color: #8B1E28;">
+                    📅 Registro de Ausencias del Personal (Descuento Proporcional de Meta)
+                </h6>
+                <span class="badge bg-light text-dark border" id="badgeTotalAusencias">0 registros</span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle border mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Funcionario</th>
+                            <th>Delegación</th>
+                            <th>Tipo Ausencia</th>
+                            <th>Período</th>
+                            <th>Días Hábiles</th>
+                            <th>Observación / Decreto</th>
+                            <th class="text-end">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyAusencias">
+                        <tr><td colspan="7" class="text-center text-muted py-3">Cargando ausencias...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
+                <div class="text-muted small fw-bold" id="infoPaginacionAusencias">
+                    Mostrando 0 a 0 de 0 registros
+                </div>
+                <nav aria-label="Paginación de ausencias">
+                    <ul class="pagination pagination-sm m-0" id="paginadorAusencias"></ul>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalAusencia" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #8B1E28;">
+                    <h5 class="modal-title fw-bold">Registrar Ausencia / Licencia Médica</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="formAusencia" onsubmit="guardarAusencia(event)">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Funcionario / Delegado *</label>
+                            <select id="ausFuncionario" class="form-select" required onchange="alSeleccionarFuncionarioAusencia()">
+                                <option value="">Cargando funcionarios y delegados...</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Delegación *</label>
+                            <select id="ausDelegacion" class="form-select" required>
+                                <option value="">-- Seleccione Delegación --</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Tipo de Ausencia *</label>
+                            <select id="ausTipo" class="form-select" required>
+                                <option value="Vacaciones (Feriado Legal)">Vacaciones (Feriado Legal)</option>
+                                <option value="Licencia Médica">Licencia Médica</option>
+                                <option value="Día Administrativo">Día Administrativo</option>
+                                <option value="Permiso Sin Goce de Sueldo">Permiso Sin Goce de Sueldo</option>
+                                <option value="Comisión de Servicio / Capacitación">Comisión de Servicio / Capacitación</option>
+                            </select>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Fecha Inicio *</label>
+                                <input type="date" id="ausFechaInicio" class="form-control" required onchange="calcularDiasHabilesAusencia()">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Fecha Fin *</label>
+                                <input type="date" id="ausFechaFin" class="form-control" required onchange="calcularDiasHabilesAusencia()">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Días Hábiles *</label>
+                                <input type="number" id="ausDiasHabiles" class="form-control" min="0.5" step="0.5" value="1" required>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold">Observación / N° Decreto o Licencia</label>
+                            <input type="text" id="ausObservacion" class="form-control" placeholder="Opcional">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn text-white fw-semibold" style="background-color: #8B1E28;">Guardar y Recalcular</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalDesgloseSemaforo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #8B1E28;">
+                    <h5 class="modal-title fw-bold" id="tituloModalDesglose">Desglose de Cumplimiento</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="cuerpoModalDesglose"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="navbar.js"></script>
+    <script>
+        const API = window.location.protocol.startsWith('http')
+            ? `${window.location.origin}/api`
+            : 'http://localhost:3000/api';
+
+        let datosSemaforo = [];
+        let listaAusencias = [];
+        let listaUsuariosPersonal = [];
+        let listaDelegacionesCat = [];
+        let endpointAusenciasActivo = '/semaforo/ausencias';
+
+        let paginaSemaforo = 1;
+        const limiteSemaforo = 3;
+
+        let paginaAusencias = 1;
+        const limiteAusencias = 5;
+
+        let modalAusenciaBS;
+        let modalDesgloseBS;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            modalAusenciaBS = new bootstrap.Modal(document.getElementById('modalAusencia'));
+            modalDesgloseBS = new bootstrap.Modal(document.getElementById('modalDesgloseSemaforo'));
+
+            await cargarPersonalYDelegaciones();
+            await cargarTodoSemaforo();
+
+            document.addEventListener('change', (e) => {
+                if (e.target && e.target.closest('#navbar-container') && e.target.tagName === 'SELECT') {
+                    cargarTodoSemaforo();
+                }
+            });
+        });
+
+        async function fetchJsonSeguro(url, options = {}) {
+            try {
+                const res = await fetch(url, { credentials: 'include', ...options });
+                if (!res.ok) return null;
+                const text = await res.text();
+                return JSON.parse(text);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function extraerLista(json, claves = ['datos', 'indicadores', 'data', 'usuarios', 'ausencias', 'delegaciones']) {
+            if (!json) return [];
+            if (Array.isArray(json)) return json;
+            for (const k of claves) {
+                if (Array.isArray(json[k])) return json[k];
+            }
+            return [];
+        }
+
+        function obtenerIdTrimestreActivo() {
+            const selNavbar = document.querySelector('#navbar-container select, #selectorTrimestre, #selectTrimestreGlobal');
+            if (selNavbar && selNavbar.value) return Number(selNavbar.value);
+            const guardado = localStorage.getItem('id_trimestre_activo') || localStorage.getItem('trimestre_activo_id');
+            return guardado ? Number(guardado) : '';
+        }
+
+        async function cargarPersonalYDelegaciones() {
+            const [jsonDel, jsonUsr] = await Promise.all([
+                fetchJsonSeguro(`${API}/delegaciones?limit=100&t=${Date.now()}`),
+                fetchJsonSeguro(`${API}/usuarios?limit=250&t=${Date.now()}`)
+            ]);
+
+            listaDelegacionesCat = extraerLista(jsonDel, ['datos', 'delegaciones', 'data']);
+            const rawUsuarios = extraerLista(jsonUsr, ['datos', 'usuarios', 'data']);
+
+            listaUsuariosPersonal = rawUsuarios.filter(u => String(u.estado || 'ACTIVO').toUpperCase() === 'ACTIVO');
+
+            poblarSelectDelegaciones();
+            poblarSelectFuncionarios();
+        }
+
+        function poblarSelectDelegaciones() {
+            const selDel = document.getElementById('ausDelegacion');
+            if (!selDel) return;
+            selDel.innerHTML = '<option value="">-- Seleccione Delegación --</option>';
+            listaDelegacionesCat.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d.nombre;
+                opt.dataset.id = d.id_delegacion;
+                opt.textContent = `${d.codigo ? d.codigo + ' - ' : ''}${d.nombre}`;
+                selDel.appendChild(opt);
+            });
+        }
+
+        function poblarSelectFuncionarios() {
+            const sel = document.getElementById('ausFuncionario');
+            if (!sel) return;
+            sel.innerHTML = '<option value="">-- Seleccione Funcionario o Delegado --</option>';
+            if (listaUsuariosPersonal.length === 0) {
+                sel.innerHTML = '<option value="">No hay funcionarios o delegados activos</option>';
+                return;
+            }
+            listaUsuariosPersonal.forEach(u => {
+                const idUsr = u.id_usuario || u.id;
+                const nombre = u.nombre || u.nombre_completo || u.nombre_usuario || `Funcionario #${idUsr}`;
+                const rol = u.rol || u.nombre_rol || '';
+                let delegacion = u.nombre_delegacion || u.delegacion || '';
+                if (!delegacion && u.id_delegacion && listaDelegacionesCat.length > 0) {
+                    const delObj = listaDelegacionesCat.find(d => Number(d.id_delegacion) === Number(u.id_delegacion));
+                    if (delObj) delegacion = delObj.nombre;
+                }
+                const opt = document.createElement('option');
+                opt.value = idUsr;
+                opt.textContent = rol ? `${nombre} (${rol})` : nombre;
+                opt.dataset.nombre = nombre;
+                opt.dataset.delegacion = delegacion;
+                sel.appendChild(opt);
+            });
+        }
+
+        function alSeleccionarFuncionarioAusencia() {
+            const selFunc = document.getElementById('ausFuncionario');
+            const selDel = document.getElementById('ausDelegacion');
+            const opt = selFunc.options[selFunc.selectedIndex];
+            const delAsignada = (opt && opt.dataset.delegacion) ? opt.dataset.delegacion.trim() : '';
+
+            if (delAsignada) {
+                const match = Array.from(selDel.options).find(o =>
+                    o.value.toLowerCase() === delAsignada.toLowerCase() ||
+                    (delAsignada.toLowerCase().includes(o.value.toLowerCase()) && o.value !== '')
+                );
+                if (match) selDel.value = match.value;
+            }
+        }
+
+        function calcularDiasHabilesAusencia() {
+            const iniStr = document.getElementById('ausFechaInicio').value;
+            const finStr = document.getElementById('ausFechaFin').value;
+            if (!iniStr || !finStr) return;
+
+            const p1 = iniStr.split('-').map(Number);
+            const p2 = finStr.split('-').map(Number);
+            const inicio = new Date(p1[0], p1[1] - 1, p1[2]);
+            const fin = new Date(p2[0], p2[1] - 1, p2[2]);
+
+            if (fin < inicio) {
+                document.getElementById('ausDiasHabiles').value = 1;
+                return;
+            }
+
+            let habiles = 0;
+            const cursor = new Date(inicio);
+            while (cursor <= fin) {
+                const dia = cursor.getDay();
+                if (dia !== 0 && dia !== 6) habiles++;
+                cursor.setDate(cursor.getDate() + 1);
+            }
+            document.getElementById('ausDiasHabiles').value = Math.max(1, habiles);
+        }
+
+        async function abrirModalAusencia() {
+            document.getElementById('formAusencia').reset();
+            if (listaDelegacionesCat.length === 0 || listaUsuariosPersonal.length === 0) {
+                await cargarPersonalYDelegaciones();
+            } else {
+                poblarSelectDelegaciones();
+                poblarSelectFuncionarios();
+            }
+            modalAusenciaBS.show();
+        }
+
+        async function guardarAusencia(e) {
+            e.preventDefault();
+            const selFunc = document.getElementById('ausFuncionario');
+            const selDel = document.getElementById('ausDelegacion');
+            const optFunc = selFunc.options[selFunc.selectedIndex];
+            const optDel = selDel.options[selDel.selectedIndex];
+
+            if (!selFunc.value || !selDel.value) {
+                Swal.fire('Atención', 'Debes seleccionar el Funcionario/Delegado y la Delegación.', 'warning');
+                return;
+            }
+
+            const payload = {
+                id_usuario: Number(selFunc.value),
+                funcionario: (optFunc && optFunc.dataset.nombre) ? optFunc.dataset.nombre : optFunc.textContent,
+                id_delegacion: optDel && optDel.dataset.id ? Number(optDel.dataset.id) : undefined,
+                delegacion: selDel.value,
+                tipo_ausencia: document.getElementById('ausTipo').value,
+                fecha_inicio: document.getElementById('ausFechaInicio').value,
+                fecha_fin: document.getElementById('ausFechaFin').value,
+                dias_habiles: Number(document.getElementById('ausDiasHabiles').value),
+                observacion: document.getElementById('ausObservacion').value.trim(),
+                id_trimestre: obtenerIdTrimestreActivo() || undefined
+            };
+
+            const json = await fetchJsonSeguro(`${API}${endpointAusenciasActivo}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (json && json.success) {
+                modalAusenciaBS.hide();
+                Swal.fire({ icon: 'success', title: 'Ausencia Registrada', text: 'Metas recalculadas correctamente.', timer: 1500, showConfirmButton: false });
+                await cargarTodoSemaforo();
+            } else {
+                Swal.fire('Error', (json && json.message) || 'No se pudo registrar la ausencia en el servidor.', 'error');
+            }
+        }
+
+        async function eliminarAusencia(idAusencia) {
+            const conf = await Swal.fire({
+                title: '¿Eliminar ausencia?',
+                text: 'Se recalculará la meta de la delegación correspondiente.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                confirmButtonText: 'Eliminar',
+                cancelButtonText: 'Cancelar'
+            });
+            if (!conf.isConfirmed) return;
+
+            const json = await fetchJsonSeguro(`${API}${endpointAusenciasActivo}/${idAusencia}`, {
+                method: 'DELETE'
+            });
+            if (json && json.success) {
+                await cargarTodoSemaforo();
+            } else {
+                Swal.fire('Error', (json && json.message) || 'No se pudo eliminar el registro.', 'error');
+            }
+        }
+
+        async function cargarTodoSemaforo() {
+            const idTrim = obtenerIdTrimestreActivo();
+            const qTrim = idTrim ? `?id_trimestre=${idTrim}&t=${Date.now()}` : `?t=${Date.now()}`;
+
+            const jsonAus = await fetchJsonSeguro(`${API}/semaforo/ausencias${qTrim}`);
+            listaAusencias = extraerLista(jsonAus, ['datos', 'ausencias', 'data']);
+
+            const jsonSem = await fetchJsonSeguro(`${API}/semaforo${qTrim}`);
+            datosSemaforo = extraerLista(jsonSem, ['datos', 'indicadores', 'delegaciones']);
+
+            renderizarTarjetasSemaforo();
+            renderizarTablaAusencias();
+        }
+
+        function renderizarTarjetasSemaforo() {
+            const cont = document.getElementById('contenedorTarjetasSemaforo');
+            const info = document.getElementById('infoPaginacionSemaforo');
+            const pag = document.getElementById('paginadorSemaforo');
+
+            const total = datosSemaforo.length;
+            if (total === 0) {
+                cont.innerHTML = '<div class="col-12 text-center py-4 text-muted">No hay delegaciones registradas para mostrar en el semáforo.</div>';
+                info.textContent = 'Mostrando 0 a 0 de 0 delegaciones';
+                pag.innerHTML = '';
+                return;
+            }
+
+            const totalPaginas = Math.ceil(total / limiteSemaforo);
+            if (paginaSemaforo > totalPaginas) paginaSemaforo = totalPaginas;
+
+            const inicio = (paginaSemaforo - 1) * limiteSemaforo;
+            const fin = Math.min(inicio + limiteSemaforo, total);
+            const slice = datosSemaforo.slice(inicio, fin);
+
+            info.textContent = `Mostrando ${inicio + 1} a ${fin} de ${total} delegaciones`;
+
+            let pagHtml = `<li class="page-item ${paginaSemaforo === 1 ? 'disabled' : ''}"><button class="page-link" onclick="cambiarPaginaSemaforo(${paginaSemaforo - 1})">Anterior</button></li>`;
+            for (let i = 1; i <= totalPaginas; i++) {
+                pagHtml += `<li class="page-item ${i === paginaSemaforo ? 'active' : ''}"><button class="page-link" onclick="cambiarPaginaSemaforo(${i})">${i}</button></li>`;
+            }
+            pagHtml += `<li class="page-item ${paginaSemaforo === totalPaginas ? 'disabled' : ''}"><button class="page-link" onclick="cambiarPaginaSemaforo(${paginaSemaforo + 1})">Siguiente</button></li>`;
+            pag.innerHTML = pagHtml;
+
+            cont.innerHTML = slice.map((d, idx) => {
+                const porcentaje = Number(d.porcentaje ?? d.cumplimiento_pct ?? 0);
+                const luzClase = porcentaje >= 85 ? 'luz-verde' : (porcentaje >= 60 ? 'luz-amarilla' : 'luz-roja');
+                const barraColor = porcentaje >= 85 ? 'bg-success' : (porcentaje >= 60 ? 'bg-warning' : 'bg-danger');
+                const textoEstado = porcentaje >= 85 ? 'Óptimo (≥ 85%)' : (porcentaje >= 60 ? 'En Observación (60%-84%)' : 'Crítico (< 60%)');
+                const textoColor = porcentaje >= 85 ? 'text-success' : (porcentaje >= 60 ? 'text-warning-emphasis' : 'text-danger');
+
+                const realizadas = Number(d.atenciones_realizadas ?? d.realizadas_ciudadanas ?? 0);
+                const reclamos = Number(d.reclamos_descontados ?? d.total_reclamos ?? 0);
+                const puntajeNeto = Number(d.puntaje_neto ?? (realizadas - reclamos));
+                const metaAjustada = Number(d.meta_ajustada ?? d.meta_base ?? 0);
+                const metaBase = Number(d.meta_base ?? metaAjustada);
+                const pctDotacion = Number(d.porcentaje_dotacion ?? 100);
+                const cantMetas = Number(d.cantidad_metas_periodo ?? 0);
+
+                return `
+                    <div class="col-md-4">
+                        <div class="semaforo-card p-3 h-100 shadow-sm">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div>
+                                    <span class="badge bg-light text-dark border mb-1">${d.codigo || 'DEL'}</span>
+                                    <h5 class="fw-bold m-0 text-dark">${d.nombre || d.delegacion}</h5>
+                                    <small class="text-muted">📍 ${d.comuna || 'La Serena'}</small>
+                                </div>
+                                <div class="text-end">
+                                    <span class="luz-semaforo ${luzClase}"></span>
+                                    <div class="fw-bold mt-1 ${textoColor}">${porcentaje}%</div>
+                                </div>
+                            </div>
+
+                            <div class="progress mb-2" style="height: 8px;">
+                                <div class="progress-bar ${barraColor}" style="width: ${Math.min(100, porcentaje)}%"></div>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center small mb-3 pb-2 border-bottom">
+                                <span class="fw-semibold ${textoColor}">${textoEstado}</span>
+                                <button class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold" style="color:#8B1E28;" onclick="verDesgloseDelegacion(${inicio + idx})">
+                                    🔍 Ver Metas
+                                </button>
+                            </div>
+
+                            <div class="small">
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span class="text-muted">Metas del Período (Delegación):</span>
+                                    <span class="fw-bold text-primary">${cantMetas} metas</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span class="text-success">✅ Metas / Gestiones Cumplidas (+1):</span>
+                                    <span class="fw-bold text-success">+${realizadas} pts</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span class="text-danger">⚠️ Reclamos Registrados (-1):</span>
+                                    <span class="fw-bold text-danger">-${reclamos} pts</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-1 border-top pt-1">
+                                    <span class="fw-bold text-dark">Puntaje Neto vs Meta Ajustada:</span>
+                                    <span class="fw-bold">${puntajeNeto} / ${metaAjustada} pts</span>
+                                </div>
+                                <div class="d-flex justify-content-between text-muted">
+                                    <span>Meta Base / Dotación:</span>
+                                    <span>${metaBase} (${pctDotacion}%)</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function cambiarPaginaSemaforo(num) {
+            paginaSemaforo = num;
+            renderizarTarjetasSemaforo();
+        }
+
+        function verDesgloseDelegacion(indice) {
+            const d = datosSemaforo[indice];
+            if (!d) return;
+
+            const listaMetas = Array.isArray(d.metas_asignadas) && d.metas_asignadas.length > 0
+                ? `<ul class="list-group list-group-flush mb-3">
+                    ${d.metas_asignadas.map(m => `
+                        <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                            <div>
+                                <strong>${m.codigo}</strong> - ${m.nombre}
+                                <div class="small text-muted">Alcance: ${m.delegacion}</div>
+                            </div>
+                            <span class="badge bg-primary">${(Number(m.meta_mensual) || 1) * 3} pts/trim</span>
+                        </li>
+                    `).join('')}
+                   </ul>`
+                : '<p class="text-muted small">Esta delegación usa la meta base por defecto en este período.</p>';
+
+            document.getElementById('tituloModalDesglose').textContent = `Metas y Puntaje: ${d.nombre || d.delegacion}`;
+            document.getElementById('cuerpoModalDesglose').innerHTML = `
+                <h6 class="fw-bold mb-2" style="color:#8B1E28;">Metas activas de esta delegación en el período:</h6>
+                ${listaMetas}
+                <div class="alert alert-light border small mb-0">
+                    <strong>Regla de puntaje aplicada:</strong> +1 punto por cada meta/atención cumplida (<code>REALIZADO</code>) y -1 punto por cada reclamo registrado en la delegación.
+                </div>
+            `;
+            modalDesgloseBS.show();
+        }
+
+        function renderizarTablaAusencias() {
+            const tbody = document.getElementById('tbodyAusencias');
+            const info = document.getElementById('infoPaginacionAusencias');
+            const pag = document.getElementById('paginadorAusencias');
+            const badge = document.getElementById('badgeTotalAusencias');
+
+            const total = listaAusencias.length;
+            badge.textContent = `${total} registros`;
+
+            if (total === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No hay ausencias registradas en este período.</td></tr>';
+                info.textContent = 'Mostrando 0 a 0 de 0 registros';
+                pag.innerHTML = '';
+                return;
+            }
+
+            const totalPaginas = Math.ceil(total / limiteAusencias);
+            if (paginaAusencias > totalPaginas) paginaAusencias = totalPaginas;
+
+            const inicio = (paginaAusencias - 1) * limiteAusencias;
+            const fin = Math.min(inicio + limiteAusencias, total);
+            const slice = listaAusencias.slice(inicio, fin);
+
+            info.textContent = `Mostrando ${inicio + 1} a ${fin} de ${total} registros`;
+
+            let pagHtml = `<li class="page-item ${paginaAusencias === 1 ? 'disabled' : ''}"><button class="page-link" onclick="cambiarPaginaAusencias(${paginaAusencias - 1})">Anterior</button></li>`;
+            for (let i = 1; i <= totalPaginas; i++) {
+                pagHtml += `<li class="page-item ${i === paginaAusencias ? 'active' : ''}"><button class="page-link" onclick="cambiarPaginaAusencias(${i})">${i}</button></li>`;
+            }
+            pagHtml += `<li class="page-item ${paginaAusencias === totalPaginas ? 'disabled' : ''}"><button class="page-link" onclick="cambiarPaginaAusencias(${paginaAusencias + 1})">Siguiente</button></li>`;
+            pag.innerHTML = pagHtml;
+
+            tbody.innerHTML = slice.map(a => {
+                const fIni = String(a.fecha_inicio || '').slice(0, 10);
+                const fFin = String(a.fecha_fin || '').slice(0, 10);
+                const badgeTipo = String(a.tipo_ausencia || '').includes('Licencia')
+                    ? 'bg-warning text-dark'
+                    : (String(a.tipo_ausencia || '').includes('Vacaciones') ? 'bg-primary' : 'bg-info text-dark');
+
+                return `
+                    <tr>
+                        <td class="fw-bold">${a.funcionario || a.nombre_funcionario || `Funcionario #${a.id_usuario}`}</td>
+                        <td>${a.delegacion || '-'}</td>
+                        <td><span class="badge ${badgeTipo}">${a.tipo_ausencia}</span></td>
+                        <td class="small">${fIni} al ${fFin}</td>
+                        <td class="fw-semibold">${a.dias_habiles} días</td>
+                        <td class="small text-muted">${a.observacion || '-'}</td>
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-danger" onclick="eliminarAusencia(${a.id_ausencia || a.id})">Eliminar</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function cambiarPaginaAusencias(num) {
+            paginaAusencias = num;
+            renderizarTablaAusencias();
+        }
+    </script>
+</body>
+</html>

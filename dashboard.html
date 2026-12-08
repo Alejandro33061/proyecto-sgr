@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión Territorial y Tubo - Muni La Serena</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <link href="style.css" rel="stylesheet">
+    <style>
+        .table-custom th { background-color: #343a40; color: white; }
+        .pagination .page-item.active .page-link {
+            background-color: #8B1E28;
+            border-color: #8B1E28;
+            color: #ffffff;
+        }
+        .pagination .page-link {
+            color: #0d6efd;
+        }
+        .kanban-board {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(250px, 1fr));
+            gap: 14px;
+            align-items: start;
+        }
+        @media (max-width: 1100px) {
+            .kanban-board { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 650px) {
+            .kanban-board { grid-template-columns: 1fr; }
+        }
+        .kanban-col {
+            background: #e9ecef;
+            border-radius: 10px;
+            padding: 12px;
+            height: calc(100vh - 285px);
+            min-height: 360px;
+            display: flex;
+            flex-direction: column;
+            transition: background-color 0.15s ease, outline 0.15s ease;
+        }
+        .kanban-col.drag-over {
+            background-color: #fde8e9;
+            outline: 2px dashed #8B1E28;
+        }
+        .kanban-header {
+            font-weight: 700;
+            font-size: 0.9rem;
+            padding: 8px 10px;
+            border-radius: 7px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #fff;
+            flex-shrink: 0;
+        }
+        .kanban-items-scroll {
+            overflow-y: auto;
+            flex-grow: 1;
+            padding-right: 4px;
+        }
+        .kanban-items-scroll::-webkit-scrollbar { width: 6px; }
+        .kanban-items-scroll::-webkit-scrollbar-thumb {
+            background-color: rgba(139, 30, 40, 0.35);
+            border-radius: 4px;
+        }
+        .hdr-ingresado { background-color: #495057; }
+        .hdr-pendiente { background-color: #d97706; }
+        .hdr-proceso   { background-color: #0284c7; }
+        .hdr-realizado { background-color: #15803d; }
+
+        .kanban-card {
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 9px;
+            border-left: 4px solid #8B1E28;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.06);
+            cursor: grab;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .kanban-card:active { cursor: grabbing; }
+        .kanban-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 12px rgba(0,0,0,0.12);
+        }
+        .kanban-card.es-dirigente {
+            border-left-width: 5px;
+            border-left-color: #8B1E28;
+            background-color: #fffafa;
+        }
+        .kanban-card.es-interna { border-left-color: #64748b; }
+        .badge-dirigente-destacado {
+            background-color: #8B1E28;
+            color: #ffffff;
+            font-weight: 600;
+            font-size: 0.74rem;
+            padding: 4px 8px;
+            border-radius: 5px;
+            display: inline-block;
+        }
+        .thumb-evidencia-box {
+            position: relative;
+            width: 82px;
+            height: 82px;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid #dee2e6;
+        }
+        .thumb-evidencia-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .thumb-evidencia-del {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(220, 53, 69, 0.92);
+            color: #fff;
+            font-weight: bold;
+            font-size: 13px;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="min-vh-100" style="background-color: #f4f6f9;">
+
+    <div id="navbar-container"></div>
+
+    <div class="container-fluid px-4 mt-4 mb-5" style="max-width: 1440px;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h3 style="color: #8B1E28;" class="fw-bold m-0">Gestión Territorial y Tubo de Atenciones</h3>
+                <p class="text-muted mb-0 small">Monitoreo operativo de atención ciudadana en La Serena.</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <div class="btn-group" role="group" aria-label="Selector de vista">
+                    <button type="button" id="btnModoTabla" class="btn btn-sm text-white" style="background-color: #8B1E28;" onclick="cambiarModoVista('tabla')">
+                        📋 Modo Tabla
+                    </button>
+                    <button type="button" id="btnModoCanvas" class="btn btn-sm btn-outline-secondary bg-white" onclick="cambiarModoVista('canvas')">
+                        🗂️ Modo Canvas (Tubo)
+                    </button>
+                </div>
+                <button class="btn btn-sm btn-outline-secondary bg-white" onclick="cargarAtencionesBD(1)">
+                    🔄 Refrescar
+                </button>
+                <button class="btn btn-sm text-white fw-semibold px-3" style="background-color: #8B1E28;" onclick="abrirModalNuevaAtencion()">
+                    + Nueva Atención
+                </button>
+            </div>
+        </div>
+
+        <div class="card glass-card p-3 shadow-sm border-0 mb-3">
+            <div class="row g-2 align-items-center">
+                <div class="col-md-5">
+                    <input type="text" id="busquedaAtencion" class="form-control form-control-sm" placeholder="Buscar por RUT/Doc, solicitante, organización, teléfono, tipo o responsable..." oninput="aplicarFiltrosLocales(1)">
+                </div>
+                <div class="col-md-3">
+                    <select id="filtroDelegacionAtencion" class="form-select form-select-sm" onchange="aplicarFiltrosLocales(1)">
+                        <option value="">Todas las Delegaciones</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select id="filtroEstadoAtencion" class="form-select form-select-sm" onchange="aplicarFiltrosLocales(1)">
+                        <option value="">Todos los Estados</option>
+                        <option value="INGRESADO">INGRESADO</option>
+                        <option value="PENDIENTE">PENDIENTE</option>
+                        <option value="EN PROCESO">EN PROCESO</option>
+                        <option value="REALIZADO">REALIZADO</option>
+                    </select>
+                </div>
+                <div class="col-md-1 d-grid">
+                    <button class="btn btn-sm btn-outline-secondary" onclick="limpiarFiltrosAtencion()" title="Limpiar filtros">Limpiar</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="contenedorModoTabla" class="card glass-card p-3 shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered table-custom align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>RUT / Doc</th>
+                            <th>Solicitante / Calidad Directiva</th>
+                            <th>Tipo / Sub Atención</th>
+                            <th>Delegación</th>
+                            <th>Origen</th>
+                            <th>Responsable</th>
+                            <th>Estado</th>
+                            <th>Fecha</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaAtencionesBody">
+                        <tr>
+                            <td colspan="10" class="text-center text-muted py-3">Cargando datos desde la base de datos...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
+                <div class="text-muted small fw-bold" id="infoPaginacionAtenciones">
+                    Mostrando 0 a 0 de 0 registros
+                </div>
+                <nav aria-label="Navegación de páginas">
+                    <ul class="pagination pagination-sm m-0" id="paginadorAtenciones"></ul>
+                </nav>
+            </div>
+        </div>
+
+        <div id="contenedorModoCanvas" class="kanban-board" style="display: none;">
+            <div class="kanban-col" data-estado="INGRESADO" ondragover="permitirSoltar(event)" ondragleave="salirColumna(event)" ondrop="soltarTarjeta(event, 'INGRESADO')">
+                <div class="kanban-header hdr-ingresado">
+                    <span>📥 INGRESADO</span>
+                    <span class="badge bg-light text-dark" id="count-INGRESADO">0</span>
+                </div>
+                <div class="kanban-items-scroll" id="col-INGRESADO"></div>
+            </div>
+
+            <div class="kanban-col" data-estado="PENDIENTE" ondragover="permitirSoltar(event)" ondragleave="salirColumna(event)" ondrop="soltarTarjeta(event, 'PENDIENTE')">
+                <div class="kanban-header hdr-pendiente">
+                    <span>⏳ PENDIENTE</span>
+                    <span class="badge bg-light text-dark" id="count-PENDIENTE">0</span>
+                </div>
+                <div class="kanban-items-scroll" id="col-PENDIENTE"></div>
+            </div>
+
+            <div class="kanban-col" data-estado="EN PROCESO" ondragover="permitirSoltar(event)" ondragleave="salirColumna(event)" ondrop="soltarTarjeta(event, 'EN PROCESO')">
+                <div class="kanban-header hdr-proceso">
+                    <span>⚙️ EN PROCESO</span>
+                    <span class="badge bg-light text-dark" id="count-EN PROCESO">0</span>
+                </div>
+                <div class="kanban-items-scroll" id="col-EN PROCESO"></div>
+            </div>
+
+            <div class="kanban-col" data-estado="REALIZADO" ondragover="permitirSoltar(event)" ondragleave="salirColumna(event)" ondrop="soltarTarjeta(event, 'REALIZADO')">
+                <div class="kanban-header hdr-realizado">
+                    <span>✅ REALIZADO</span>
+                    <span class="badge bg-light text-dark" id="count-REALIZADO">0</span>
+                </div>
+                <div class="kanban-items-scroll" id="col-REALIZADO"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="navbar.js"></script>
+    <script>
+        const API = window.location.protocol.startsWith('http') 
+            ? `${window.location.origin}/api` 
+            : 'http://localhost:3000/api';
+
+        const STORAGE_VISTA_KEY = 'sgr_modo_vista_gestion';
+        let modoVistaActual = localStorage.getItem(STORAGE_VISTA_KEY) || 'tabla';
+        let listaAtenciones = [];
+        let listaFiltrada = [];
+        let paginaActual = 1;
+        const limitePorPagina = 5;
+
+        let tiposGlobales = [];
+        let subTiposGlobales = [];
+        let delegacionesGlobales = [];
+
+        let ultimoRutModalDash = '';
+        let calidadModalDash = null;
+        let imagenesConservadasEditDash = [];
+
+        function obtenerListaImagenes(item) {
+            if (!item) return [];
+            if (Array.isArray(item.imagenes)) return item.imagenes.filter(Boolean);
+            const raw = item.imagen_url;
+            if (!raw) return [];
+            const str = String(raw).trim();
+            if (str.startsWith('[')) {
+                try {
+                    const arr = JSON.parse(str);
+                    return Array.isArray(arr) ? arr.filter(Boolean) : [];
+                } catch (e) {
+                    return [];
+                }
+            }
+            return [str];
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            cambiarModoVista(modoVistaActual, false);
+
+            if (!document.getElementById('navbar-container').innerHTML.trim()) {
+                fetch('navbar.html')
+                    .then(res => res.text())
+                    .then(html => {
+                        document.getElementById('navbar-container').innerHTML = html;
+                        marcarBotonActivo();
+                        sincronizarSesionYNavbar();
+                    });
+            }
+
+            await cargarCatalogos();
+            await cargarAtencionesBD(1);
+        });
+
+        function cambiarModoVista(modo, rerender = true) {
+            modoVistaActual = modo === 'canvas' ? 'canvas' : 'tabla';
+            localStorage.setItem(STORAGE_VISTA_KEY, modoVistaActual);
+
+            const btnTabla = document.getElementById('btnModoTabla');
+            const btnCanvas = document.getElementById('btnModoCanvas');
+            const divTabla = document.getElementById('contenedorModoTabla');
+            const divCanvas = document.getElementById('contenedorModoCanvas');
+
+            if (modoVistaActual === 'tabla') {
+                btnTabla.className = 'btn btn-sm text-white';
+                btnTabla.style.backgroundColor = '#8B1E28';
+                btnCanvas.className = 'btn btn-sm btn-outline-secondary bg-white';
+                btnCanvas.style = '';
+                divTabla.style.display = 'block';
+                divCanvas.style.display = 'none';
+            } else {
+                btnCanvas.className = 'btn btn-sm text-white';
+                btnCanvas.style.backgroundColor = '#8B1E28';
+                btnTabla.className = 'btn btn-sm btn-outline-secondary bg-white';
+                btnTabla.style = '';
+                divTabla.style.display = 'none';
+                divCanvas.style.display = 'grid';
+            }
+
+            if (rerender) {
+                aplicarFiltrosLocales(paginaActual);
+            }
+        }
+
+        function obtenerIdTrimestreActivo() {
+            const selNav = document.getElementById('selectorTrimestreGlobal');
+            if (selNav && selNav.value) return selNav.value;
+            return localStorage.getItem('id_trimestre_activo') || localStorage.getItem('trimestre_activo_id') || '';
+        }
+
+        function obtenerBadgeOrigen(item) {
+            const idOrigen = Number(item.id_trimestre_origen_real || item.id_trimestre_origen || item.id_trimestre || 0);
+            if (!idOrigen) return '';
+
+            let numTrim = Number(item.trimestre_origen_numero || 0);
+            if (!numTrim) {
+                let nombreOrig = String(item.trimestre_origen_nombre || '');
+                if (!nombreOrig) {
+                    const optNav = document.querySelector(`#navbar-container select option[value="${idOrigen}"]`);
+                    if (optNav) nombreOrig = optNav.textContent || '';
+                }
+                const matchNum = nombreOrig.match(/Trimestre\s*(\d+)/i) || nombreOrig.match(/(\d+)/);
+                numTrim = matchNum ? Number(matchNum[1]) : (idOrigen === 1 ? 3 : 4);
+            }
+
+            const anioTrim = item.trimestre_origen_anio || '2026';
+            const ordinales = {
+                1: '1er trimestre',
+                2: '2do trimestre',
+                3: '3er trimestre',
+                4: '4to trimestre'
+            };
+            const etiquetaTrim = ordinales[numTrim] || `Trimestre ${numTrim}`;
+
+            const idActualUI = Number(obtenerIdTrimestreActivo() || item.id_trimestre || 0);
+            const esArrastre = idActualUI && idOrigen !== idActualUI;
+
+            const estiloBadge = esArrastre
+                ? 'background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba;'
+                : 'background-color: #e2e8f0; color: #334155; border: 1px solid #cbd5e1;';
+
+            return `<span class="badge" style="${estiloBadge}" title="Actividad originada en ${etiquetaTrim} ${anioTrim}">🕒 Origen: ${etiquetaTrim} ${anioTrim}</span>`;
+        }
+
+        function extraerInfoDirigente(item) {
+            const desc = String(item.descripcion || '');
+            const sol = String(item.solicitante || '');
+
+            const matchDesc = desc.match(/^\[(?:Atención\s+)?en calidad de\s+([^\]]+?)\s+de\s+([^\]]+)\]\s*/i);
+            if (matchDesc) {
+                const cargo = matchDesc[1].trim();
+                const organizacion = matchDesc[2].trim();
+                const descLimpia = desc.replace(matchDesc[0], '').trim();
+                const solLimpio = sol.replace(/\s*\([^)]+\)\s*$/, '').trim();
+                return {
+                    esDirigente: true,
+                    cargo,
+                    organizacion,
+                    solicitanteLimpio: solLimpio || sol,
+                    descripcionLimpia: descLimpia
+                };
+            }
+
+            const matchSol = sol.match(/^(.+?)\s*\((Presidente|Secretario|Tesorero)\s*-\s*([^)]+)\)\s*$/i);
+            if (matchSol) {
+                const descLimpia = desc.replace(/^\[Atención como Persona Natural\]\s*/i, '').trim();
+                return {
+                    esDirigente: true,
+                    cargo: matchSol[2].trim(),
+                    organizacion: matchSol[3].trim(),
+                    solicitanteLimpio: matchSol[1].trim(),
+                    descripcionLimpia: descLimpia
+                };
+            }
+
+            const descLimpia = desc.replace(/^\[Atención como Persona Natural\]\s*/i, '').trim();
+            return {
+                esDirigente: false,
+                cargo: '',
+                organizacion: '',
+                solicitanteLimpio: sol || 'Sin Nombre',
+                descripcionLimpia: descLimpia
+            };
+        }
+
+        function marcarBotonActivo() {
+            let pag = window.location.pathname.split("/").pop();
+            if (!pag || pag === '') pag = 'dashboard.html';
+
+            const enlaces = document.querySelectorAll('#navPublicMenu .nav-link-item');
+            enlaces.forEach(enlace => {
+                if (enlace.getAttribute('href') === pag || enlace.getAttribute('href') === 'gestion-territorial.html') {
+                    enlace.classList.add('activo-fijo');
+                } else {
+                    enlace.classList.remove('activo-fijo');
+                }
+            });
+        }
+
+        async function sincronizarSesionYNavbar() {
+            try {
+                const response = await fetch(`${API}/sesion-actual?t=${new Date().getTime()}`, {
+                    method: 'GET',
+                    credentials: 'include',
+                    headers: { 'Cache-Control': 'no-cache' }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.success && data.usuario) {
+                        const usr = data.usuario;
+                        localStorage.setItem('sgr_user', JSON.stringify(usr));
+
+                        const elNombre = document.getElementById('usrHeaderNombre');
+                        const elRol = document.getElementById('usrHeaderRol');
+                        if (elNombre) elNombre.textContent = usr.nombre || usr.nombre_usuario;
+                        if (elRol) elRol.textContent = usr.rol;
+                    }
+                }
+            } catch (error) {
+                console.error('Error al sincronizar sesión:', error);
+            }
+        }
+
+        async function cargarCatalogos() {
+            try {
+                const [rTipos, rSubs, rDels] = await Promise.all([
+                    fetch(`${API}/tipos-atencion`, { credentials: 'include' }),
+                    fetch(`${API}/sub-atenciones`, { credentials: 'include' }),
+                    fetch(`${API}/delegaciones?limit=100`, { credentials: 'include' })
+                ]);
+                const jTipos = await rTipos.json();
+                const jSubs = await rSubs.json();
+                const jDels = await rDels.json();
+
+                if (jTipos.success) tiposGlobales = jTipos.datos.filter(t => t.estado === 'ACTIVO');
+                if (jSubs.success) subTiposGlobales = jSubs.datos.filter(s => s.estado === 'ACTIVO');
+                if (jDels.success) {
+                    delegacionesGlobales = jDels.datos;
+                    const selDel = document.getElementById('filtroDelegacionAtencion');
+                    selDel.innerHTML = '<option value="">Todas las Delegaciones</option>';
+                    delegacionesGlobales.forEach(d => {
+                        selDel.innerHTML += `<option value="${d.nombre}">${d.nombre}</option>`;
+                    });
+                }
+            } catch (e) {
+                console.error("Error al cargar catálogos:", e);
+            }
+        }
+
+        function esPerfilCentral(delegacionUsuario) {
+            if (!delegacionUsuario) return true;
+            const d = delegacionUsuario.toLowerCase();
+            return d.includes('todas') || d.includes('comunal') || d.includes('nivel central');
+        }
+
+        function esTipoTransversal(delegacionTipo) {
+            if (!delegacionTipo) return true;
+            const d = delegacionTipo.toLowerCase();
+            return d.includes('todas') || d.includes('comunal');
+        }
+
+        async function cargarAtencionesBD(pagina = 1) {
+            paginaActual = pagina;
+            const tbody = document.getElementById('tablaAtencionesBody');
+            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-3">Actualizando datos...</td></tr>';
+            
+            try {
+                const idTrim = obtenerIdTrimestreActivo();
+                const paramTrim = idTrim ? `&id_trimestre=${encodeURIComponent(idTrim)}` : '';
+                const response = await fetch(`${API}/atenciones?limit=500&solo_cartas=0${paramTrim}`, { credentials: 'include' });
+                const json = await response.json();
+                
+                if (json.success) {
+                    listaAtenciones = [...json.datos].sort((a, b) => Number(a.id_atencion) - Number(b.id_atencion));
+                    aplicarFiltrosLocales(paginaActual);
+                } else {
+                    tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4 fw-bold">Error: ${json.message}</td></tr>`;
+                }
+            } catch (error) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4 fw-bold">Error al conectar con la base de datos. Verifica Node.js.</td></tr>';
+            }
+        }
+
+        function aplicarFiltrosLocales(pagina = 1) {
+            paginaActual = pagina;
+            const termino = (document.getElementById('busquedaAtencion').value || '').trim().toLowerCase();
+            const delFiltro = (document.getElementById('filtroDelegacionAtencion').value || '').trim().toLowerCase();
+            const estFiltro = (document.getElementById('filtroEstadoAtencion').value || '').trim().toUpperCase();
+
+            listaFiltrada = listaAtenciones.filter(at => {
+                const coincideTexto = !termino || [
+                    at.rut,
+                    at.solicitante,
+                    at.telefono_solicitante,
+                    at.tipo_atencion,
+                    at.sub_atencion,
+                    at.usuario_responsable,
+                    at.delegacion,
+                    at.descripcion,
+                    String(at.id_atencion)
+                ].some(campo => String(campo || '').toLowerCase().includes(termino));
+
+                const coincideDel = !delFiltro || String(at.delegacion || '').toLowerCase().includes(delFiltro);
+                const coincideEst = !estFiltro || String(at.estado || '').toUpperCase() === estFiltro;
+
+                return coincideTexto && coincideDel && coincideEst;
+            });
+
+            const totalRegistros = listaFiltrada.length;
+            const totalPaginas = Math.ceil(totalRegistros / limitePorPagina) || 1;
+            if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+
+            const inicio = (paginaActual - 1) * limitePorPagina;
+            const fin = inicio + limitePorPagina;
+            const atencionesPagina = listaFiltrada.slice(inicio, fin);
+
+            renderTablaAtenciones(atencionesPagina);
+            renderizarPaginador(totalRegistros, totalPaginas, totalRegistros > 0 ? inicio + 1 : 0, Math.min(fin, totalRegistros));
+            renderizarKanban(listaFiltrada);
+        }
+
+        function limpiarFiltrosAtencion() {
+            document.getElementById('busquedaAtencion').value = '';
+            document.getElementById('filtroDelegacionAtencion').value = '';
+            document.getElementById('filtroEstadoAtencion').value = '';
+            aplicarFiltrosLocales(1);
+        }
+
+        function badgeEstadoHtml(estado) {
+            const est = (estado || 'INGRESADO').toUpperCase();
+            if (est === 'REALIZADO') return '<span class="badge bg-success">REALIZADO</span>';
+            if (est === 'EN PROCESO') return '<span class="badge bg-info text-dark">EN PROCESO</span>';
+            if (est === 'PENDIENTE') return '<span class="badge bg-warning text-dark">PENDIENTE</span>';
+            return '<span class="badge bg-secondary">INGRESADO</span>';
+        }
+
+        function renderTablaAtenciones(datos) {
+            const tbody = document.getElementById('tablaAtencionesBody');
+            tbody.innerHTML = '';
+
+            if (!datos || datos.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No se encontraron atenciones con los filtros aplicados.</td></tr>';
+                return;
+            }
+
+            datos.forEach(atencion => {
+                const tr = document.createElement('tr');
+                const fechaTexto = atencion.fecha_gestion || atencion.fecha_registro;
+                const infoDir = extraerInfoDirigente(atencion);
+                const badgeOrigen = obtenerBadgeOrigen(atencion);
+                const imgs = obtenerListaImagenes(atencion);
+
+                const badgeCalidadHtml = infoDir.esDirigente
+                    ? `<div class="mt-1"><span class="badge-dirigente-destacado">🏛️ ${infoDir.cargo} · ${infoDir.organizacion}</span></div>`
+                    : '';
+
+                const etiquetaImg = imgs.length > 1 ? `Ver imágenes (${imgs.length})` : 'Ver imagen';
+                const btnVerImagen = imgs.length > 0
+                    ? `<button class="btn btn-sm btn-outline-primary me-1" onclick="verGaleriaAtencion(${atencion.id_atencion})">${etiquetaImg}</button>`
+                    : '';
+
+                tr.innerHTML = `
+                    <td><b>#${atencion.id_atencion}</b></td>
+                    <td>${atencion.rut || 'S/R'}</td>
+                    <td>
+                        <div class="fw-semibold">${infoDir.solicitanteLimpio}</div>
+                        ${badgeCalidadHtml}
+                        <small class="text-muted">📞 ${atencion.telefono_solicitante || 'S/T'}</small>
+                    </td>
+                    <td><strong>${atencion.tipo_atencion || ''}</strong><br><small class="text-muted">${atencion.sub_atencion || ''}</small></td>
+                    <td><span class="badge bg-secondary">${atencion.delegacion || 'Sin asignar'}</span></td>
+                    <td>${badgeOrigen || '<span class="text-muted small">-</span>'}</td>
+                    <td>${atencion.usuario_responsable || 'Sistema'}</td>
+                    <td>${badgeEstadoHtml(atencion.estado)}</td>
+                    <td>${fechaTexto ? new Date(fechaTexto).toLocaleDateString('es-CL') : 'N/A'}</td>
+                    <td class="text-nowrap">
+                        ${btnVerImagen}
+                        <button class="btn btn-sm btn-outline-warning me-1" onclick="modalEditarAtencion(${atencion.id_atencion})">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger me-1" onclick="eliminarAtencion(${atencion.id_atencion})">Eliminar</button>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="verDetalle(${atencion.id_atencion})">Detalle</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderizarKanban(datos) {
+            const estados = ['INGRESADO', 'PENDIENTE', 'EN PROCESO', 'REALIZADO'];
+            estados.forEach(est => {
+                const cont = document.getElementById(`col-${est}`);
+                if (cont) cont.innerHTML = '';
+            });
+
+            const conteos = { 'INGRESADO': 0, 'PENDIENTE': 0, 'EN PROCESO': 0, 'REALIZADO': 0 };
+
+            datos.forEach(item => {
+                const estNorm = estados.includes(item.estado) ? item.estado : 'INGRESADO';
+                conteos[estNorm]++;
+
+                const infoDir = extraerInfoDirigente(item);
+                const badgeOrigen = obtenerBadgeOrigen(item);
+                const badgePuntaje = Number(item.puntua_semaforo) === 0
+                    ? '<span class="badge bg-light text-secondary border" title="Sin teléfono o gestión interna">⚪ Sin puntaje</span>'
+                    : '';
+
+                const bloqueDirigenteCard = infoDir.esDirigente
+                    ? `<div class="mt-1 mb-1">
+                           <span class="badge-dirigente-destacado">🏛️ ${infoDir.cargo} · ${infoDir.organizacion}</span>
+                       </div>`
+                    : '';
+
+                const claseCard = infoDir.esDirigente
+                    ? 'es-dirigente'
+                    : (item.es_gestion_interna ? 'es-interna' : '');
+
+                const imgs = obtenerListaImagenes(item);
+                const textoBtnImg = imgs.length > 1 ? `Ver imágenes (${imgs.length})` : 'Ver imagen';
+                const linkVerImagen = imgs.length > 0
+                    ? `<button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-primary fw-semibold" onclick="verGaleriaAtencion(${item.id_atencion})">${textoBtnImg}</button>`
+                    : '';
+
+                const colEl = document.getElementById(`col-${estNorm}`);
+                if (colEl) {
+                    colEl.innerHTML += `
+                        <div class="kanban-card ${claseCard}" draggable="true" ondragstart="iniciarArrastre(event, ${item.id_atencion})">
+                            <div class="d-flex justify-content-between align-items-start gap-1 mb-1">
+                                <div class="d-flex flex-wrap gap-1 align-items-center">
+                                    <span class="badge bg-light text-dark border">👥 Atención</span>
+                                    ${badgeOrigen}
+                                    ${badgePuntaje}
+                                </div>
+                                <small class="text-muted fw-bold">#${item.id_atencion}</small>
+                            </div>
+                            <div class="fw-bold text-dark mt-1">${infoDir.solicitanteLimpio}</div>
+                            ${bloqueDirigenteCard}
+                            <div class="small text-muted mb-1">RUT/Doc: ${item.rut} · 📞 ${item.telefono_solicitante || 'S/T'}</div>
+                            <div class="small mb-2"><span class="fw-semibold">${item.tipo_atencion}:</span> ${item.sub_atencion}</div>
+                            <p class="small text-secondary mb-2" style="display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">
+                                ${infoDir.descripcionLimpia || 'Sin observaciones'}
+                            </p>
+                            <div class="d-flex justify-content-between align-items-center border-top pt-1 mt-1">
+                                <small class="text-muted">📍 ${item.delegacion}</small>
+                                <div class="d-flex gap-2 align-items-center">
+                                    ${linkVerImagen}
+                                    <button class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold" style="color:#8B1E28;" onclick="modalEditarAtencion(${item.id_atencion})">Editar</button>
+                                    <button class="btn btn-sm btn-link p-0 text-decoration-none text-danger" onclick="eliminarAtencion(${item.id_atencion})">Eliminar</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+
+            estados.forEach(est => {
+                const badgeEl = document.getElementById(`count-${est}`);
+                if (badgeEl) badgeEl.innerText = conteos[est];
+            });
+        }
+
+        function verGaleriaAtencion(id, indiceInicial = 0) {
+            const at = listaAtenciones.find(item => item.id_atencion === id);
+            const imgs = obtenerListaImagenes(at);
+            if (!imgs.length) return;
+
+            let idxActual = Math.max(0, Math.min(indiceInicial, imgs.length - 1));
+            const tieneVarias = imgs.length > 1;
+
+            const actualizarVistaCarrusel = () => {
+                const imgEl = document.getElementById('carruselImgActual');
+                const cntEl = document.getElementById('carruselContador');
+                if (imgEl) imgEl.src = imgs[idxActual];
+                if (cntEl) cntEl.textContent = `Imagen ${idxActual + 1} de ${imgs.length}`;
+            };
+
+            const onKeyDown = (e) => {
+                if (!tieneVarias) return;
+                if (e.key === 'ArrowLeft') {
+                    idxActual = (idxActual - 1 + imgs.length) % imgs.length;
+                    actualizarVistaCarrusel();
+                } else if (e.key === 'ArrowRight') {
+                    idxActual = (idxActual + 1) % imgs.length;
+                    actualizarVistaCarrusel();
+                }
+            };
+
+            Swal.fire({
+                title: `Evidencia de Atención #${id}`,
+                html: `
+                    <div class="position-relative d-flex align-items-center justify-content-center bg-light rounded border p-2" style="min-height: 320px;">
+                        ${tieneVarias ? `<button type="button" id="btnCarruselPrev" class="btn btn-dark btn-sm position-absolute start-0 ms-2 rounded-circle shadow" style="width:38px;height:38px;z-index:5;">◀</button>` : ''}
+                        <img id="carruselImgActual" src="${imgs[idxActual]}" alt="Evidencia" class="img-fluid rounded" style="max-height: 430px; object-fit: contain;">
+                        ${tieneVarias ? `<button type="button" id="btnCarruselNext" class="btn btn-dark btn-sm position-absolute end-0 me-2 rounded-circle shadow" style="width:38px;height:38px;z-index:5;">▶</button>` : ''}
+                    </div>
+                    <div class="mt-2 small fw-semibold text-muted" id="carruselContador">
+                        ${tieneVarias ? `Imagen ${idxActual + 1} de ${imgs.length}` : '1 imagen adjunta'}
+                    </div>
+                `,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Cerrar',
+                width: '720px',
+                didOpen: () => {
+                    const prevBtn = document.getElementById('btnCarruselPrev');
+                    const nextBtn = document.getElementById('btnCarruselNext');
+                    if (prevBtn) {
+                        prevBtn.addEventListener('click', () => {
+                            idxActual = (idxActual - 1 + imgs.length) % imgs.length;
+                            actualizarVistaCarrusel();
+                        });
+                    }
+                    if (nextBtn) {
+                        nextBtn.addEventListener('click', () => {
+                            idxActual = (idxActual + 1) % imgs.length;
+                            actualizarVistaCarrusel();
+                        });
+                    }
+                    document.addEventListener('keydown', onKeyDown);
+                },
+                willClose: () => {
+                    document.removeEventListener('keydown', onKeyDown);
+                }
+            });
+        }
+
+        function iniciarArrastre(ev, idAtencion) {
+            ev.dataTransfer.setData('text/plain', idAtencion);
+        }
+        function permitirSoltar(ev) {
+            ev.preventDefault();
+            ev.currentTarget.classList.add('drag-over');
+        }
+        function salirColumna(ev) {
+            ev.currentTarget.classList.remove('drag-over');
+        }
+        async function soltarTarjeta(ev, nuevoEstado) {
+            ev.preventDefault();
+            ev.currentTarget.classList.remove('drag-over');
+            const idAtencion = ev.dataTransfer.getData('text/plain');
+            if (!idAtencion) return;
+
+            const idTrimActual = obtenerIdTrimestreActivo();
+            const res = await fetch(`${API}/atenciones/${idAtencion}/estado`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({
+                    estado: nuevoEstado,
+                    id_trimestre: idTrimActual || undefined
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                const item = listaAtenciones.find(r => String(r.id_atencion) === String(idAtencion));
+                if (item) {
+                    item.estado = nuevoEstado;
+                    if (nuevoEstado === 'REALIZADO' && idTrimActual) {
+                        item.id_trimestre = idTrimActual;
+                    }
+                }
+                aplicarFiltrosLocales(paginaActual);
+            }
+        }
+
+        function renderizarPaginador(totalRegistros, totalPaginas, desde, hasta) {
+            const infoText = document.getElementById('infoPaginacionAtenciones');
+            const ulPaginador = document.getElementById('paginadorAtenciones');
+
+            if (totalRegistros === 0) {
+                infoText.textContent = 'Mostrando 0 a 0 de 0 registros';
+                ulPaginador.innerHTML = '';
+                return;
+            } else {
+                infoText.textContent = `Mostrando ${desde} a ${hasta} de ${totalRegistros} registros`;
+            }
+
+            ulPaginador.innerHTML = '';
+
+            ulPaginador.innerHTML += `
+                <li class="page-item ${paginaActual === 1 ? 'disabled' : ''}">
+                    <button class="page-link" onclick="aplicarFiltrosLocales(${paginaActual - 1})">Anterior</button>
+                </li>
+            `;
+
+            for (let i = 1; i <= totalPaginas; i++) {
+                ulPaginador.innerHTML += `
+                    <li class="page-item ${i === paginaActual ? 'active' : ''}">
+                        <button class="page-link" ${i === paginaActual ? 'style="background-color: #8B1E28; border-color: #8B1E28;"' : ''} onclick="aplicarFiltrosLocales(${i})">${i}</button>
+                    </li>
+                `;
+            }
+
+            ulPaginador.innerHTML += `
+                <li class="page-item ${paginaActual === totalPaginas ? 'disabled' : ''}">
+                    <button class="page-link" onclick="aplicarFiltrosLocales(${paginaActual + 1})">Siguiente</button>
+                </li>
+            `;
+        }
+
+        async function verificarDirigenteModalDash(rutInput) {
+            const rutLimpio = String(rutInput || '').trim();
+            const infoDiv = document.getElementById('sw-dirigente-info');
+            if (!rutLimpio || rutLimpio === ultimoRutModalDash) return;
+            ultimoRutModalDash = rutLimpio;
+
+            try {
+                const res = await fetch(`${API}/dirigentes/buscar?rut=${encodeURIComponent(rutLimpio)}`, { credentials: 'include' });
+                const json = await res.json();
+
+                if (!json.success || !json.encontrado || !json.datos || json.datos.length === 0) {
+                    calidadModalDash = null;
+                    if (infoDiv) infoDiv.style.display = 'none';
+                    return;
+                }
+
+                const c = json.datos[0];
+                const inputSol = document.getElementById('sw-at-solicitante');
+                const inputTel = document.getElementById('sw-at-telefono');
+                if (inputSol && !inputSol.value.trim() && c.nombre) inputSol.value = c.nombre;
+                if (inputTel && !inputTel.value.trim() && c.telefono) inputTel.value = c.telefono;
+
+                if (infoDiv) {
+                    calidadModalDash = { tipo: 'DIRIGENTE', cargo: c.cargo, organizacion: c.nombre_organizacion };
+                    const opcionesCargos = json.datos.map((cargoItem, idx) => `
+                        <div class="form-check form-check-inline mt-1">
+                            <input class="form-check-input" type="radio" name="swCalidadRadio" id="radDir_${idx}" value="DIRIGENTE_${idx}" ${idx === 0 ? 'checked' : ''}
+                                onchange="calidadModalDash = { tipo: 'DIRIGENTE', cargo: '${cargoItem.cargo}', organizacion: '${cargoItem.nombre_organizacion.replace(/'/g, "\\'")}' }">
+                            <label class="form-check-label fw-semibold" for="radDir_${idx}">Como ${cargoItem.cargo} (${cargoItem.nombre_organizacion})</label>
+                        </div>
+                    `).join('');
+
+                    infoDiv.innerHTML = `
+                        <div class="alert alert-warning py-2 px-3 mb-2 small">
+                            <strong>Dirigente detectado (${c.nombre}):</strong> ¿Cómo realiza esta atención?<br>
+                            ${opcionesCargos}
+                            <div class="form-check form-check-inline mt-1">
+                                <input class="form-check-input" type="radio" name="swCalidadRadio" id="radNat" value="NATURAL" onchange="calidadModalDash = { tipo: 'NATURAL' }">
+                                <label class="form-check-label" for="radNat">Como Persona Natural</label>
+                            </div>
+                        </div>
+                    `;
+                    infoDiv.style.display = 'block';
+                }
+            } catch (e) {
+                console.error('Error buscando dirigente:', e);
+            }
+        }
+
+        function renderCampoDelegacionModal(esAdminCentral, delReal, etiquetaOrigen) {
+            const cont = document.getElementById('sw-at-del-container');
+            if (!cont) return;
+
+            if (esAdminCentral && delReal === 'Transversal (Emergencia)') {
+                const opcionesDel = delegacionesGlobales.map(d =>
+                    `<option value="${d.nombre}">${d.nombre}</option>`
+                ).join('');
+                cont.innerHTML = `
+                    <select id="sw-at-del-val" class="form-select">
+                        ${opcionesDel}
+                    </select>
+                `;
+            } else {
+                cont.innerHTML = `
+                    <input id="sw-at-del-display" class="form-control bg-light" value="${delReal} [${etiquetaOrigen}]" readonly disabled>
+                    <input type="hidden" id="sw-at-del-val" value="${delReal}">
+                `;
+            }
+        }
+
+        function actualizarSubTiposModal(esAdminCentral) {
+            const tipoNombre = document.getElementById('sw-at-tipo').value;
+            const selectSub = document.getElementById('sw-at-sub');
+            selectSub.innerHTML = '';
+            
+            const subs = subTiposGlobales.filter(s => s.tipo_asociado === tipoNombre);
+            subs.forEach(sub => {
+                selectSub.innerHTML += `<option value="${sub.nombre}">${sub.nombre}</option>`;
+            });
+
+            if (esAdminCentral) {
+                const tipoObj = tiposGlobales.find(t => t.nombre === tipoNombre);
+                if (tipoObj) {
+                    const delReal = esTipoTransversal(tipoObj.delegacion) ? 'Transversal (Emergencia)' : tipoObj.delegacion;
+                    renderCampoDelegacionModal(true, delReal, 'Heredada del Tipo');
+                }
+            }
+        }
+
+        async function abrirModalNuevaAtencion() {
+            if (tiposGlobales.length === 0) await cargarCatalogos();
+
+            ultimoRutModalDash = '';
+            calidadModalDash = null;
+
+            const sessionUser = JSON.parse(localStorage.getItem('sgr_user') || sessionStorage.getItem('sgr_user')) || { 
+                nombre: 'Usuario Operador', 
+                delegacion: 'Sector Centro' 
+            };
+
+            const delegacionUsuario = sessionUser.delegacion || 'Sector Centro';
+            const adminCentral = esPerfilCentral(delegacionUsuario);
+
+            const tiposDisponibles = adminCentral
+                ? tiposGlobales
+                : tiposGlobales.filter(t => t.delegacion === delegacionUsuario || esTipoTransversal(t.delegacion));
+
+            let opcionesTiposHTML = tiposDisponibles.map(t => {
+                const etiquetaDel = adminCentral && !esTipoTransversal(t.delegacion) ? ` (${t.delegacion})` : '';
+                return `<option value="${t.nombre}">${t.nombre}${etiquetaDel}</option>`;
+            }).join('');
+
+            const delInicial = adminCentral
+                ? (tiposDisponibles[0] && !esTipoTransversal(tiposDisponibles[0].delegacion) ? tiposDisponibles[0].delegacion : 'Transversal (Emergencia)')
+                : delegacionUsuario;
+
+            const etiquetaOrigenDel = adminCentral ? 'Heredada del Tipo' : 'Asignada por perfil';
+
+            Swal.fire({
+                title: 'Ingreso de Atención',
+                html: `
+                    <div class="text-start" style="font-size: 0.9rem;">
+                        <div class="row mb-2">
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">RUT / Documento *</label>
+                                <input id="sw-at-rut" class="form-control" maxlength="30" placeholder="Ej: 12345678-9 o Pasaporte" onblur="verificarDirigenteModalDash(this.value)">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Nombre Solicitante *</label>
+                                <input id="sw-at-solicitante" class="form-control" placeholder="Ej: Juan Pérez Soto">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Teléfono Contacto *</label>
+                                <input id="sw-at-telefono" class="form-control" placeholder="Ej: +56 9 1234 5678">
+                            </div>
+                        </div>
+
+                        <div id="sw-dirigente-info" style="display: none;"></div>
+
+                        <div class="row mb-2">
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Delegación de atención *</label>
+                                <div id="sw-at-del-container">
+                                    <input id="sw-at-del-display" class="form-control bg-light" value="${delInicial} [${etiquetaOrigenDel}]" readonly disabled>
+                                    <input type="hidden" id="sw-at-del-val" value="${delInicial}">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Tipo de Atención *</label>
+                                <select id="sw-at-tipo" class="form-select" onchange="actualizarSubTiposModal(${adminCentral})">
+                                    ${opcionesTiposHTML}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Sub Atención *</label>
+                            <select id="sw-at-sub" class="form-select">
+                            </select>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Descripción de la atención *</label>
+                            <textarea id="sw-at-desc" class="form-control" rows="3" placeholder="Describa la solicitud y los antecedentes necesarios..."></textarea>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="fw-bold mb-1">Evidencias / Imágenes (Opcional)</label>
+                            <input type="file" id="sw-at-imagen" class="form-control form-control-sm" accept="image/*" multiple>
+                            <small class="text-muted">Opcional: puedes seleccionar una o varias imágenes (máx. 10).</small>
+                        </div>
+
+                        <div class="p-2 bg-light rounded text-muted" style="font-size: 0.8rem;">
+                            <strong>Responsable:</strong> ${sessionUser.nombre || sessionUser.nombre_usuario} | <strong>Estado inicial:</strong> INGRESADO
+                        </div>
+                    </div>
+                `,
+                width: '720px',
+                showCancelButton: true,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Guardar atención',
+                cancelButtonText: 'Cancelar',
+                didOpen: () => {
+                    actualizarSubTiposModal(adminCentral);
+                },
+                preConfirm: () => {
+                    const rutInput = document.getElementById('sw-at-rut').value.trim();
+                    let solicitante = document.getElementById('sw-at-solicitante').value.trim();
+                    const telefono = document.getElementById('sw-at-telefono').value.trim();
+                    const delegacionFinal = document.getElementById('sw-at-del-val').value;
+                    const tipo = document.getElementById('sw-at-tipo').value;
+                    const sub = document.getElementById('sw-at-sub').value;
+                    let descripcion = document.getElementById('sw-at-desc').value.trim();
+                    const imagenFiles = Array.from(document.getElementById('sw-at-imagen').files || []);
+
+                    if (!rutInput) {
+                        Swal.showValidationMessage('Ingrese el RUT o documento del solicitante.');
+                        return false;
+                    }
+
+                    if (!descripcion) {
+                        Swal.showValidationMessage('Por favor ingresa la Descripción de la atención.');
+                        return false;
+                    }
+
+                    if (!solicitante) {
+                        solicitante = 'Vecino No Registrado';
+                    }
+
+                    if (calidadModalDash && calidadModalDash.tipo === 'DIRIGENTE') {
+                        solicitante = `${solicitante} (${calidadModalDash.cargo} - ${calidadModalDash.organizacion})`;
+                        descripcion = `[Atención en calidad de ${calidadModalDash.cargo} de ${calidadModalDash.organizacion}] ${descripcion}`;
+                    } else if (calidadModalDash && calidadModalDash.tipo === 'NATURAL') {
+                        descripcion = `[Atención como Persona Natural] ${descripcion}`;
+                    }
+
+                    return {
+                        rut: rutInput,
+                        solicitante: solicitante,
+                        telefono_solicitante: telefono,
+                        delegacion: delegacionFinal,
+                        usuario_responsable: sessionUser.nombre || sessionUser.nombre_usuario || 'Operador',
+                        tipo_atencion: tipo,
+                        sub_atencion: sub,
+                        descripcion: descripcion,
+                        estado: 'INGRESADO',
+                        id_trimestre: obtenerIdTrimestreActivo() || undefined,
+                        imagenFiles
+                    };
+                }
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const formData = new FormData();
+                        Object.entries(result.value).forEach(([k, v]) => {
+                            if (k !== 'imagenFiles' && v !== undefined && v !== null) {
+                                formData.append(k, v);
+                            }
+                        });
+                        result.value.imagenFiles.forEach(file => {
+                            formData.append('imagen_evidencia', file);
+                        });
+
+                        const response = await fetch(`${API}/atenciones`, {
+                            method: 'POST',
+                            credentials: 'include',
+                            body: formData
+                        });
+                        const json = await response.json();
+                        if (json.success) {
+                            Swal.fire('¡Registrado!', json.message || 'La atención ha sido guardada en estado INGRESADO.', 'success');
+                            cargarAtencionesBD(paginaActual);
+                        } else {
+                            Swal.fire('Error MySQL', json.message || 'No se pudo guardar la atención.', 'error');
+                        }
+                    } catch (e) {
+                        Swal.fire('Error', 'No se pudo conectar con el servidor backend.', 'error');
+                    }
+                }
+            });
+        }
+
+        function renderizarMiniaturasEditDash() {
+            const cont = document.getElementById('sw-edit-galeria-actual');
+            if (!cont) return;
+            if (!imagenesConservadasEditDash.length) {
+                cont.innerHTML = '<small class="text-muted">Sin imágenes adjuntas actualmente.</small>';
+                return;
+            }
+            cont.innerHTML = `
+                <div class="d-flex flex-wrap gap-2 mt-1">
+                    ${imagenesConservadasEditDash.map((url, idx) => `
+                        <div class="thumb-evidencia-box">
+                            <img src="${url}" alt="Evidencia ${idx + 1}">
+                            <button type="button" class="thumb-evidencia-del" title="Quitar esta imagen" onclick="quitarImagenEditDash(${idx})">&times;</button>
+                        </div>
+                    `).join('')}
+                </div>
+                <small class="text-muted d-block mt-1">Haz clic en la <strong>×</strong> roja sobre una foto para eliminarla al guardar.</small>
+            `;
+        }
+
+        function quitarImagenEditDash(idx) {
+            imagenesConservadasEditDash.splice(idx, 1);
+            renderizarMiniaturasEditDash();
+        }
+
+        async function modalEditarAtencion(id) {
+            const at = listaAtenciones.find(item => item.id_atencion === id);
+            if (!at) return;
+
+            if (tiposGlobales.length === 0) await cargarCatalogos();
+            imagenesConservadasEditDash = [...obtenerListaImagenes(at)];
+
+            let opcionesTiposHTML = tiposGlobales.map(t => 
+                `<option value="${t.nombre}" ${t.nombre === at.tipo_atencion ? 'selected' : ''}>${t.nombre}</option>`
+            ).join('');
+
+            const estados = ['INGRESADO', 'PENDIENTE', 'EN PROCESO', 'REALIZADO'];
+            const estActual = estados.includes(at.estado) ? at.estado : 'INGRESADO';
+            const opcionesEstadoHTML = estados.map(e => 
+                `<option value="${e}" ${e === estActual ? 'selected' : ''}>${e}</option>`
+            ).join('');
+
+            Swal.fire({
+                title: `Editar Atención #${id}`,
+                html: `
+                    <div class="text-start" style="font-size: 0.9rem;">
+                        <div class="row mb-2">
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">RUT / Documento *</label>
+                                <input id="sw-edit-at-rut" class="form-control" maxlength="30" value="${at.rut || ''}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Nombre Solicitante</label>
+                                <input id="sw-edit-at-solicitante" class="form-control" value="${at.solicitante || ''}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Teléfono Contacto</label>
+                                <input id="sw-edit-at-telefono" class="form-control" value="${at.telefono_solicitante || ''}">
+                            </div>
+                        </div>
+
+                        <div class="row mb-2">
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Delegación *</label>
+                                <div id="sw-edit-del-container">
+                                    <input id="sw-edit-at-del" class="form-control bg-light" value="${at.delegacion || ''}" readonly>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Tipo de Atención *</label>
+                                <select id="sw-edit-at-tipo" class="form-select" onchange="actualizarSubTiposModalEdit()">
+                                    ${opcionesTiposHTML}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Estado *</label>
+                                <select id="sw-edit-at-estado" class="form-select">
+                                    ${opcionesEstadoHTML}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Sub Atención *</label>
+                            <select id="sw-edit-at-sub" class="form-select">
+                            </select>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Descripción de la atención *</label>
+                            <textarea id="sw-edit-at-desc" class="form-control" rows="3">${at.descripcion || ''}</textarea>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Agregar nuevas imágenes (Opcional)</label>
+                            <input type="file" id="sw-edit-at-imagen" class="form-control form-control-sm" accept="image/*" multiple>
+                            <div id="sw-edit-galeria-actual" class="mt-2"></div>
+                        </div>
+                    </div>
+                `,
+                width: '720px',
+                showCancelButton: true,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Actualizar',
+                cancelButtonText: 'Cancelar',
+                didOpen: () => {
+                    actualizarSubTiposModalEdit(at.sub_atencion, at.delegacion);
+                    renderizarMiniaturasEditDash();
+                },
+                preConfirm: () => {
+                    const rutInput = document.getElementById('sw-edit-at-rut').value.trim();
+                    const solicitante = document.getElementById('sw-edit-at-solicitante').value.trim();
+                    const telefono = document.getElementById('sw-edit-at-telefono').value.trim();
+                    const delegacionEdit = document.getElementById('sw-edit-at-del').value;
+                    const tipo = document.getElementById('sw-edit-at-tipo').value;
+                    const sub = document.getElementById('sw-edit-at-sub').value;
+                    const estado = document.getElementById('sw-edit-at-estado').value;
+                    const descripcion = document.getElementById('sw-edit-at-desc').value.trim();
+                    const imagenFiles = Array.from(document.getElementById('sw-edit-at-imagen').files || []);
+
+                    if (!rutInput) {
+                        Swal.showValidationMessage('Ingrese el RUT o documento del solicitante.');
+                        return false;
+                    }
+                    if (!descripcion) {
+                        Swal.showValidationMessage('La descripción es obligatoria.');
+                        return false;
+                    }
+
+                    return {
+                        rut: rutInput,
+                        solicitante: solicitante || 'Vecino No Registrado',
+                        telefono_solicitante: telefono,
+                        delegacion: delegacionEdit,
+                        usuario_responsable: at.usuario_responsable,
+                        tipo_atencion: tipo,
+                        sub_atencion: sub,
+                        descripcion: descripcion,
+                        estado: estado,
+                        imagenes_mantener: JSON.stringify(imagenesConservadasEditDash),
+                        imagenFiles
+                    };
+                }
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    const formData = new FormData();
+                    Object.entries(result.value).forEach(([k, v]) => {
+                        if (k !== 'imagenFiles' && v !== undefined && v !== null) {
+                            formData.append(k, v);
+                        }
+                    });
+                    result.value.imagenFiles.forEach(file => {
+                        formData.append('imagen_evidencia', file);
+                    });
+
+                    const res = await fetch(`${API}/atenciones/${id}`, {
+                        method: 'PUT',
+                        credentials: 'include',
+                        body: formData
+                    });
+                    const json = await res.json();
+                    if (json.success) {
+                        Swal.fire('¡Actualizado!', 'Atención modificada correctamente.', 'success');
+                        cargarAtencionesBD(paginaActual);
+                    } else {
+                        Swal.fire('Error', json.message, 'error');
+                    }
+                }
+            });
+        }
+
+        function actualizarSubTiposModalEdit(subSeleccionada = '', delegacionActual = '') {
+            const tipo = document.getElementById('sw-edit-at-tipo').value;
+            const selectSub = document.getElementById('sw-edit-at-sub');
+            selectSub.innerHTML = '';
+            
+            const subs = subTiposGlobales.filter(s => s.tipo_asociado === tipo);
+            subs.forEach(sub => {
+                const selected = (sub.nombre === subSeleccionada) ? 'selected' : '';
+                selectSub.innerHTML += `<option value="${sub.nombre}" ${selected}>${sub.nombre}</option>`;
+            });
+
+            const tipoObj = tiposGlobales.find(t => t.nombre === tipo);
+            const contDel = document.getElementById('sw-edit-del-container');
+            if (tipoObj && contDel) {
+                if (esTipoTransversal(tipoObj.delegacion)) {
+                    const delSel = delegacionActual || (document.getElementById('sw-edit-at-del') ? document.getElementById('sw-edit-at-del').value : '');
+                    const opcionesDel = delegacionesGlobales.map(d =>
+                        `<option value="${d.nombre}" ${d.nombre === delSel ? 'selected' : ''}>${d.nombre}</option>`
+                    ).join('');
+                    contDel.innerHTML = `<select id="sw-edit-at-del" class="form-select">${opcionesDel}</select>`;
+                } else {
+                    contDel.innerHTML = `<input id="sw-edit-at-del" class="form-control bg-light" value="${tipoObj.delegacion}" readonly>`;
+                }
+            }
+        }
+
+        async function eliminarAtencion(id) {
+            Swal.fire({
+                title: '¿Eliminar Atención?',
+                text: 'Esta acción no se puede deshacer.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                confirmButtonText: 'Eliminar'
+            }).then(async (res) => {
+                if (res.isConfirmed) {
+                    const response = await fetch(`${API}/atenciones/${id}`, { method: 'DELETE', credentials: 'include' });
+                    const json = await response.json();
+                    if (json.success) {
+                        Swal.fire('¡Eliminado!', 'Atención removida.', 'success');
+                        cargarAtencionesBD(paginaActual);
+                    } else {
+                        Swal.fire('Error', json.message, 'error');
+                    }
+                }
+            });
+        }
+
+        function verDetalle(id) {
+            const at = listaAtenciones.find(item => item.id_atencion === id);
+            if (!at) return;
+            const infoDir = extraerInfoDirigente(at);
+            const imgs = obtenerListaImagenes(at);
+            const calidadDetalle = infoDir.esDirigente
+                ? `<p class="mb-1"><strong>Representación:</strong> <span class="badge-dirigente-destacado">🏛️ ${infoDir.cargo} · ${infoDir.organizacion}</span></p>`
+                : '';
+            const imagenDetalle = imgs.length > 0
+                ? `<hr><p class="mb-2"><strong>Evidencias adjuntas (${imgs.length}):</strong></p>
+                   <div class="d-flex flex-wrap gap-2">
+                       ${imgs.map((u, idx) => `<img src="${u}" alt="Evidencia" class="rounded border" style="width:110px;height:110px;object-fit:cover;cursor:pointer;" onclick="verGaleriaAtencion(${id}, ${idx})">`).join('')}
+                   </div>`
+                : '';
+
+            Swal.fire({
+                title: `Detalle de Atención #${id}`,
+                html: `
+                    <div class="text-start">
+                        <p class="mb-1"><strong>Solicitante:</strong> ${infoDir.solicitanteLimpio}</p>
+                        ${calidadDetalle}
+                        <p class="mb-1"><strong>RUT / Doc:</strong> ${at.rut || ''}</p>
+                        <p class="mb-1"><strong>Teléfono:</strong> ${at.telefono_solicitante || 'No registrado'}</p>
+                        <p class="mb-2"><strong>Estado actual:</strong> <span class="badge bg-secondary">${at.estado || ''}</span></p>
+                        <hr>
+                        <p class="mb-0">${infoDir.descripcionLimpia || 'Sin descripción ingresada.'}</p>
+                        ${imagenDetalle}
+                    </div>
+                `,
+                icon: 'info',
+                confirmButtonColor: '#8B1E28'
+            });
+        }
+    </script>
+</body>
+</html>

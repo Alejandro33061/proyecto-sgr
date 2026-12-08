@@ -1,0 +1,144 @@
+<style>
+    #navPublicMenu .nav-link-item {
+        color: rgba(255, 255, 255, 0.78) !important;
+        font-weight: 500 !important;
+        transition: all 0.2s ease-in-out;
+        padding: 6px 10px !important;
+        border-radius: 4px;
+        text-decoration: none !important;
+        font-size: 0.9rem;
+    }
+    #navPublicMenu .nav-link-item:hover {
+        color: #ffffff !important;
+        background-color: rgba(255, 255, 255, 0.15) !important;
+    }
+    #navPublicMenu .nav-link-item.activo-fijo {
+        color: #ffffff !important;
+        font-weight: 800 !important;
+        background-color: rgba(255, 255, 255, 0.25) !important;
+        box-shadow: inset 0 -3px 0 #ffffff !important;
+    }
+</style>
+
+<nav class="navbar navbar-expand-lg navbar-dark shadow-sm" style="background-color: #8B1E28;">
+    <div class="container-fluid">
+        <a class="navbar-brand fw-bold me-2 d-flex align-items-center gap-2 py-0" id="brandLogoLink" href="delegaciones.html">
+            <img src="img/serena.png" alt="Escudo Municipalidad de La Serena" style="height: 40px; width: auto; object-fit: contain; border-radius: 4px;">
+            <span class="d-none d-sm-inline" style="font-size: 1.05rem;">Muni La Serena</span>
+        </a>
+
+        <!-- SELECTOR GLOBAL DE TRIMESTRE + BOTÓN DE SETEO/TRASPASO -->
+        <div class="d-none d-md-flex align-items-center gap-1 me-auto">
+            <select id="selectorTrimestreGlobal" class="form-select form-select-sm fw-semibold" style="max-width: 220px; font-size: 0.8rem;" onchange="cambiarTrimestreGlobal(this.value)" title="Trimestre de trabajo activo">
+                <option value="">Cargando trimestre...</option>
+            </select>
+            <button class="btn btn-sm btn-outline-light py-1 px-2" onclick="abrirModalTrimestres()" title="Configurar Trimestres y Traspaso de Pendientes">
+                ⚙️
+            </button>
+        </div>
+
+        <button class="navbar-toggler ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse mt-2 mt-lg-0" id="navbarNav">
+            <ul class="navbar-nav ms-auto flex-wrap gap-1" id="navPublicMenu">
+                <li class="nav-item" id="nav-delegaciones">
+                    <a class="nav-link nav-link-item" href="delegaciones.html">Delegaciones</a>
+                </li>
+                <li class="nav-item" id="nav-organizaciones">
+                    <a class="nav-link nav-link-item" href="organizaciones.html">Organizaciones</a>
+                </li>
+                <li class="nav-item" id="nav-roles">
+                    <a class="nav-link nav-link-item" href="roles.html">Roles</a>
+                </li>
+                <li class="nav-item" id="nav-usuarios">
+                    <a class="nav-link nav-link-item" href="usuarios.html">Usuarios</a>
+                </li>
+                <li class="nav-item" id="nav-items">
+                    <a class="nav-link nav-link-item" href="items.html">Ítems / Metas</a>
+                </li>
+                <li class="nav-item" id="nav-tipos">
+                    <a class="nav-link nav-link-item" href="tipos-atencion.html">Tipo Atención</a>
+                </li>
+                <li class="nav-item" id="nav-sub">
+                    <a class="nav-link nav-link-item" href="sub-atenciones.html">Sub Atención</a>
+                </li>
+                <li class="nav-item" id="nav-gestion">
+                    <a class="nav-link nav-link-item" href="dashboard.html">Gestión Territorial</a>
+                </li>
+                <li class="nav-item" id="nav-cartas">
+                    <a class="nav-link nav-link-item" href="tubo.html?vista=cartas">Cartas / Compromisos</a>
+                </li>
+                <li class="nav-item" id="nav-semaforo">
+                    <a class="nav-link nav-link-item" href="semaforo.html">🚦 Semáforo</a>
+                </li>
+            </ul>
+
+            <!-- IDENTIFICACIÓN DEL USUARIO, ROL Y SALIDA -->
+            <div class="d-flex align-items-center text-white gap-2 ms-lg-3 mt-2 mt-lg-0 border-top border-lg-0 pt-2 pt-lg-0">
+                <div class="text-end">
+                    <small class="d-block fw-bold" id="usrHeaderNombre">Cargando...</small>
+                    <span class="badge bg-warning text-dark" id="usrHeaderRol">Rol</span>
+                </div>
+                <button class="btn btn-outline-light btn-sm ms-2" onclick="cerrarSesion()" title="Cerrar Sesión">
+                    Salir
+                </button>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<!-- MODAL EMERGENTE CONFIGURACIÓN DE TRIMESTRES Y TRASPASO DE PENDIENTES -->
+<div class="modal fade" id="modalConfigTrimestres" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header text-white" style="background-color: #8B1E28;">
+                <h5 class="modal-title fw-bold">📅 Configuración de Trimestres y Cierre de Período</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <h6 class="fw-bold text-dark">1. Crear Nuevo Trimestre / Período de Trabajo</h6>
+                <form onsubmit="crearNuevoTrimestre(event)" class="row g-2 bg-light p-3 rounded border mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Nombre del Período *</label>
+                        <input type="text" id="trimNombre" class="form-control form-control-sm" required placeholder="Ej. Período Octubre - Noviembre 2026">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Fecha Inicio *</label>
+                        <input type="date" id="trimInicio" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Fecha Término *</label>
+                        <input type="date" id="trimFin" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-8 d-flex align-items-center">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="trimActivar" checked>
+                            <label class="form-check-label small" for="trimActivar">Activar inmediatamente como trimestre en curso</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4 text-end">
+                        <button type="submit" class="btn btn-sm text-white w-100" style="background-color: #8B1E28;">Crear Período</button>
+                    </div>
+                </form>
+
+                <h6 class="fw-bold text-dark">2. Cierre de Período y Traspaso de Actividades Pendientes</h6>
+                <p class="small text-muted mb-2">Si quedaron actividades en estado <strong>Ingresado, Pendiente o En Proceso</strong> al finalizar un trimestre/semestre, trasládalas al siguiente período sin perder su trazabilidad:</p>
+                <div class="row g-2 bg-light p-3 rounded border">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Desde Período (Origen)</label>
+                        <select id="trimOrigen" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Hacia Período (Destino)</label>
+                        <select id="trimDestino" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button type="button" class="btn btn-sm btn-warning fw-bold w-100" onclick="ejecutarTraspasoPendientes()">Traspasar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

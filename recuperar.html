@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recuperar Contraseña - Muni La Serena</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <link href="style.css" rel="stylesheet">
+</head>
+<body class="d-flex align-items-center justify-content-center min-vh-100" style="background-color: #f4f6f9;">
+
+    <div class="card p-4 shadow-lg border-0" style="max-width: 420px; width: 100%; border-radius: 12px;">
+        <div class="text-center mb-4">
+            <h4 style="color: #8B1E28;" class="fw-bold">Muni La Serena</h4>
+            <p class="text-muted small m-0">Sistema SGR - Recuperación de Acceso</p>
+        </div>
+
+        <!-- PASO 1: INGRESAR CORREO O USUARIO -->
+        <div id="step1">
+            <p class="text-muted small">Ingrese su correo electrónico registrado para enviar un código de verificación.</p>
+            <form id="formStep1" onsubmit="solicitarCodigo(event)">
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Correo electrónico</label>
+                    <input type="text" id="inputCorreo" class="form-control" placeholder="ejemplo@laserena.cl" required>
+                </div>
+                <button type="submit" id="btnStep1" class="btn text-white w-100 fw-bold" style="background-color: #8B1E28;">
+                    Enviar Código
+                </button>
+            </form>
+        </div>
+
+        <!-- PASO 2: INGRESAR CÓDIGO DE RECUPERACIÓN -->
+        <div id="step2" class="d-none">
+            <p class="text-muted small">Se ha enviado un código de 6 dígitos a su casilla de correo. Ingréselo a continuación:</p>
+            <form id="formStep2" onsubmit="validarCodigo(event)">
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Código de Verificación</label>
+                    <input type="text" id="inputCodigo" class="form-control text-center fw-bold fs-4" placeholder="123456" maxlength="6" required>
+                </div>
+                <button type="submit" id="btnStep2" class="btn text-white w-100 fw-bold" style="background-color: #8B1E28;">
+                    Verificar Código
+                </button>
+            </form>
+        </div>
+
+        <!-- PASO 3: INGRESAR NUEVA CONTRASEÑA -->
+        <div id="step3" class="d-none">
+            <p class="text-muted small">Código verificado. Ingrese su nueva contraseña de acceso:</p>
+            <form id="formStep3" onsubmit="cambiarPassword(event)">
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Nueva Contraseña</label>
+                    <input type="password" id="inputNuevaClave" class="form-control" placeholder="••••••••" required minlength="6">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Confirmar Nueva Contraseña</label>
+                    <input type="password" id="inputConfirmarClave" class="form-control" placeholder="••••••••" required minlength="6">
+                </div>
+                <button type="submit" id="btnStep3" class="btn text-white w-100 fw-bold" style="background-color: #8B1E28;">
+                    Guardar Nueva Contraseña
+                </button>
+            </form>
+        </div>
+
+        <div class="text-center mt-3 pt-2 border-top">
+            <a href="index.html" class="text-decoration-none small text-muted">← Volver al inicio de sesión</a>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        const API = window.location.protocol.startsWith('http') 
+            ? `${window.location.origin}/api` 
+            : 'http://localhost:3000/api';
+
+        async function solicitarCodigo(e) {
+            e.preventDefault();
+            const correo = document.getElementById('inputCorreo').value.trim();
+            const btn = document.getElementById('btnStep1');
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Verificando usuario...';
+
+            try {
+                const response = await fetch(`${API}/recuperar-correo`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ correo })
+                });
+
+                const json = await response.json();
+
+                if (response.ok && json.success) {
+                    Swal.fire('¡Código Enviado!', json.message, 'success');
+                    document.getElementById('step1').classList.add('d-none');
+                    document.getElementById('step2').classList.remove('d-none');
+                } else {
+                    Swal.fire('Usuario No Encontrado', json.message || 'El correo ingresado no existe en nuestros registros.', 'error');
+                }
+            } catch (err) {
+                Swal.fire('Error', 'No se pudo conectar con el servidor backend.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Enviar Código';
+            }
+        }
+
+        async function validarCodigo(e) {
+            e.preventDefault();
+            const codigo = document.getElementById('inputCodigo').value.trim();
+            const btn = document.getElementById('btnStep2');
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Validando...';
+
+            try {
+                const response = await fetch(`${API}/verificar-codigo-recuperacion`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ codigo })
+                });
+
+                const json = await response.json();
+
+                if (response.ok && json.success) {
+                    Swal.fire('¡Verificado!', json.message, 'success');
+                    document.getElementById('step2').classList.add('d-none');
+                    document.getElementById('step3').classList.remove('d-none');
+                } else {
+                    Swal.fire('Código Inválido', json.message || 'El código tipeado no coincide.', 'error');
+                }
+            } catch (err) {
+                Swal.fire('Error', 'Error al verificar el código.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Verificar Código';
+            }
+        }
+
+        async function cambiarPassword(e) {
+            e.preventDefault();
+            const nuevaClave = document.getElementById('inputNuevaClave').value.trim();
+            const confirmarClave = document.getElementById('inputConfirmarClave').value.trim();
+            const btn = document.getElementById('btnStep3');
+
+            if (nuevaClave !== confirmarClave) {
+                Swal.fire('Atención', 'Las contraseñas no coinciden.', 'warning');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Actualizando...';
+
+            try {
+                const response = await fetch(`${API}/cambiar-password-recuperado`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ nuevaClave })
+                });
+
+                const json = await response.json();
+
+                if (response.ok && json.success) {
+                    Swal.fire({
+                        title: '¡Contraseña Actualizada!',
+                        text: json.message,
+                        icon: 'success',
+                        confirmButtonColor: '#8B1E28'
+                    }).then(() => {
+                        window.location.href = 'index.html';
+                    });
+                } else {
+                    Swal.fire('Error', json.message || 'No se pudo actualizar la clave.', 'error');
+                }
+            } catch (err) {
+                Swal.fire('Error', 'No se pudo conectar con el servidor.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Guardar Nueva Contraseña';
+            }
+        }
+    </script>
+</body>
+</html>

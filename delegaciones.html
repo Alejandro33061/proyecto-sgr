@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delegaciones Municipales - Muni La Serena</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <link href="style.css" rel="stylesheet">
+    <style>
+        .pagination .page-item.active .page-link {
+            background-color: #8B1E28;
+            border-color: #8B1E28;
+            color: #ffffff;
+        }
+        .pagination .page-link {
+            color: #0d6efd;
+        }
+    </style>
+</head>
+<body class="min-vh-100" style="background-color: #f4f6f9;">
+
+    <!-- NAVBAR CENTRALIZADO -->
+    <div id="navbar-container"></div>
+
+    <div class="container mt-4 mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h3 style="color: #8B1E28;" class="m-0 fw-bold">Delegaciones Municipales</h3>
+                <p class="text-muted m-0">Administración de sedes, territorios asignados, organizaciones por sector y directiva (RUT).</p>
+            </div>
+        </div>
+
+        <div class="card p-3 shadow-sm border-0">
+            <div class="row g-2 align-items-center mb-3">
+                <div class="col-md-5">
+                    <input type="text" id="busquedaDelegacion" class="form-control" placeholder="Buscar por nombre, código o territorio..." oninput="filtrarDelegaciones(1)">
+                </div>
+                <div class="col-md-3">
+                    <select id="filtroEstadoDelegacion" class="form-select" onchange="filtrarDelegaciones(1)">
+                        <option value="">Todos los estados</option>
+                        <option value="ACTIVO">ACTIVO</option>
+                        <option value="INACTIVO">INACTIVO</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-outline-success w-100" onclick="exportarExcelDelegaciones()">
+                        Exportar Excel
+                    </button>
+                </div>
+                <div class="col-md-2 text-end">
+                    <button class="btn text-white w-100" style="background-color: #8B1E28;" onclick="modalNuevaDelegacion()">
+                        + Nuevo registro
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle border">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Código</th>
+                            <th>Delegación / Dirección</th>
+                            <th>Territorio Asignado</th>
+                            <th>Organizaciones del Sector</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyDelegaciones">
+                        <tr><td colspan="6" class="text-center">Cargando delegaciones...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- PIE DE PAGINACIÓN -->
+            <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
+                <div class="text-muted small fw-bold" id="infoPaginacionDelegaciones">
+                    Mostrando 0 a 0 de 0 registros
+                </div>
+                <nav aria-label="Navegación de páginas">
+                    <ul class="pagination pagination-sm m-0" id="paginadorDelegaciones"></ul>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL ORGANIZACIONES Y ORGANIGRAMA POR DELEGACIÓN -->
+    <div class="modal fade" id="modalOrgSector" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #8B1E28;">
+                    <div>
+                        <h5 class="modal-title fw-bold m-0" id="tituloModalOrgSector">Organizaciones y Organigrama Territorial</h5>
+                        <small class="opacity-75" id="subtituloModalOrgSector">Gestión de directiva (Presidente, Secretario, Tesorero con RUT)</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <!-- Formulario rápido para agregar organización al sector -->
+                    <div class="card bg-light border mb-3 p-3">
+                        <h6 class="fw-bold mb-2" style="color: #8B1E28;">+ Agregar Organización a esta Delegación</h6>
+                        <form id="formNuevaOrgEnSector" onsubmit="crearOrganizacionEnSector(event)" class="row g-2 align-items-end">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1">Nombre de la Organización / JJ.VV. *</label>
+                                <input type="text" id="orgSectorNombre" class="form-control form-control-sm" required placeholder="Ej: Junta de Vecinos Villa El Parque">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Subfamilia</label>
+                                <select id="orgSectorSubfamilia" class="form-select form-select-sm">
+                                    <option value="Junta de Vecinos">Junta de Vecinos</option>
+                                    <option value="Club de Adulto Mayor">Club de Adulto Mayor</option>
+                                    <option value="Organización Deportiva">Organización Deportiva</option>
+                                    <option value="Centro de Madres / Cultural / Juvenil">Centro de Madres / Cultural / Juvenil</option>
+                                    <option value="Comité de Vecinos / Seguridad / Allegados">Comité de Vecinos / Seguridad / Allegados</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Territorio / Población</label>
+                                <input type="text" id="orgSectorTerritorio" class="form-control form-control-sm" placeholder="Ej: Sector Oriente / Población Coll">
+                            </div>
+                            <div class="col-md-2">
+                                <button type="submit" class="btn btn-sm text-white w-100 fw-semibold" style="background-color: #8B1E28;">
+                                    + Registrar
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Listado de organizaciones del sector con botón de Organigrama -->
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle border">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Código</th>
+                                    <th>Organización / Subfamilia</th>
+                                    <th>Presidente (RUT)</th>
+                                    <th>Secretario (RUT)</th>
+                                    <th>Tesorero (RUT)</th>
+                                    <th class="text-end">Organigrama</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyOrgSector">
+                                <tr><td colspan="6" class="text-center text-muted py-3">Cargando organizaciones del sector...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL EDITAR ORGANIGRAMA DIRECTIVA (PRESIDENTE, SECRETARIO, TESORERO + RUT) -->
+    <div class="modal fade" id="modalDirectivaOrg" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #8B1E28;">
+                    <h5 class="modal-title fw-bold" id="tituloModalDirectiva">Organigrama de Directiva</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form onsubmit="guardarDirectivaOrg(event)">
+                    <div class="modal-body">
+                        <input type="hidden" id="dirIdOrg">
+                        <div class="alert alert-light border small mb-3">
+                            <strong>Organización:</strong> <span id="dirNombreOrg"></span>
+                        </div>
+
+                        <!-- PRESIDENTE -->
+                        <div class="card p-3 mb-2 border">
+                            <div class="fw-bold text-primary mb-2">1. Presidente/a</div>
+                            <div class="row g-2">
+                                <div class="col-md-7">
+                                    <label class="form-label small fw-semibold mb-1">Nombre Completo</label>
+                                    <input type="text" id="dirPresNombre" class="form-control form-control-sm" placeholder="Ej: María González Pérez">
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label small fw-semibold mb-1">RUT Presidente/a</label>
+                                    <input type="text" id="dirPresRut" class="form-control form-control-sm" placeholder="12.345.678-9" oninput="formatearRutInput(this)">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- SECRETARIO -->
+                        <div class="card p-3 mb-2 border">
+                            <div class="fw-bold text-success mb-2">2. Secretario/a</div>
+                            <div class="row g-2">
+                                <div class="col-md-7">
+                                    <label class="form-label small fw-semibold mb-1">Nombre Completo</label>
+                                    <input type="text" id="dirSecNombre" class="form-control form-control-sm" placeholder="Ej: Juan Soto Muñoz">
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label small fw-semibold mb-1">RUT Secretario/a</label>
+                                    <input type="text" id="dirSecRut" class="form-control form-control-sm" placeholder="13.456.789-0" oninput="formatearRutInput(this)">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- TESORERO -->
+                        <div class="card p-3 border">
+                            <div class="fw-bold text-warning-emphasis mb-2">3. Tesorero/a</div>
+                            <div class="row g-2">
+                                <div class="col-md-7">
+                                    <label class="form-label small fw-semibold mb-1">Nombre Completo</label>
+                                    <input type="text" id="dirTesNombre" class="form-control form-control-sm" placeholder="Ej: Ana Rojas Díaz">
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label small fw-semibold mb-1">RUT Tesorero/a</label>
+                                    <input type="text" id="dirTesRut" class="form-control form-control-sm" placeholder="14.567.890-K" oninput="formatearRutInput(this)">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn text-white" style="background-color: #8B1E28;">Guardar Organigrama</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="navbar.js"></script>
+    <script>
+        const API = window.location.protocol.startsWith('http') 
+            ? `${window.location.origin}/api` 
+            : 'http://localhost:3000/api';
+
+        let listaDelegaciones = [];
+        let todasOrganizaciones = [];
+        let delegacionSeleccionada = null;
+        let paginaActual = 1;
+        const limitePorPagina = 5;
+
+        let modalOrgSectorBS;
+        let modalDirectivaOrgBS;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            modalOrgSectorBS = new bootstrap.Modal(document.getElementById('modalOrgSector'));
+            modalDirectivaOrgBS = new bootstrap.Modal(document.getElementById('modalDirectivaOrg'));
+            await cargarOrganizacionesGlobal();
+            await cargarDelegacionesBD(1);
+        });
+
+        function formatearRutInput(input) {
+            let v = input.value.replace(/[^0-9kK]/g, '').toUpperCase();
+            if (v.length <= 1) {
+                input.value = v;
+                return;
+            }
+            const dv = v.slice(-1);
+            let cuerpo = v.slice(0, -1);
+            cuerpo = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            input.value = `${cuerpo}-${dv}`;
+        }
+
+        function extraerNumeroCodigo(codigo) {
+            if (!codigo) return 0;
+            const match = codigo.match(/\d+/);
+            return match ? parseInt(match[0], 10) : 0;
+        }
+
+        // Extrae nombre y RUT desde formato "Nombre Completo (12.345.678-9)"
+        function separarNombreRut(texto) {
+            if (!texto) return { nombre: '', rut: '' };
+            const match = texto.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+            if (match) {
+                return { nombre: match[1].trim(), rut: match[2].trim() };
+            }
+            return { nombre: texto.trim(), rut: '' };
+        }
+
+        async function cargarOrganizacionesGlobal() {
+            try {
+                const res = await fetch(`${API}/organizaciones?t=${Date.now()}`, { credentials: 'include' });
+                const json = await res.json();
+                if (json.success && Array.isArray(json.datos)) {
+                    todasOrganizaciones = json.datos;
+                }
+            } catch (e) {
+                console.error('Error cargando organizaciones:', e);
+            }
+        }
+
+        function obtenerOrgsDeDelegacion(del) {
+            const idDel = Number(del.id_delegacion);
+            const nom = (del.nombre || '').trim().toLowerCase();
+            return todasOrganizaciones.filter(o => {
+                if (Number(o.id_delegacion) === idDel) return true;
+                const dOrg = (o.nombre_delegacion || o.delegacion || '').trim().toLowerCase();
+                return dOrg !== '' && (dOrg === nom || dOrg.includes(nom));
+            });
+        }
+
+        async function cargarDelegacionesBD(pagina = 1) {
+            try {
+                const response = await fetch(`${API}/delegaciones?limit=100&t=${Date.now()}`, { credentials: 'include' });
+                const json = await response.json();
+                if (json.success) {
+                    listaDelegaciones = json.datos.sort((a, b) => extraerNumeroCodigo(a.codigo) - extraerNumeroCodigo(b.codigo));
+                    filtrarDelegaciones(pagina);
+                }
+            } catch (error) { console.error(error); }
+        }
+
+        function filtrarDelegaciones(pagina = 1) {
+            paginaActual = pagina;
+            const texto = document.getElementById('busquedaDelegacion').value.trim().toLowerCase();
+            const estado = document.getElementById('filtroEstadoDelegacion').value;
+
+            const filtrados = listaDelegaciones.filter(d => {
+                const coincideTexto = (d.nombre || '').toLowerCase().includes(texto) ||
+                    (d.codigo || '').toLowerCase().includes(texto) ||
+                    (d.territorio || '').toLowerCase().includes(texto);
+                const coincideEstado = estado === '' || d.estado === estado;
+                return coincideTexto && coincideEstado;
+            });
+
+            const totalRegistros = filtrados.length;
+            const totalPaginas = Math.ceil(totalRegistros / limitePorPagina) || 1;
+            if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+            
+            const inicio = (paginaActual - 1) * limitePorPagina;
+            const fin = inicio + limitePorPagina;
+            const datosPagina = filtrados.slice(inicio, fin);
+
+            renderTablaDelegaciones(datosPagina);
+            renderizarPaginador(totalRegistros, totalPaginas, totalRegistros > 0 ? inicio + 1 : 0, Math.min(fin, totalRegistros));
+        }
+
+        function renderTablaDelegaciones(datos) {
+            const tbody = document.getElementById('tbodyDelegaciones');
+            tbody.innerHTML = '';
+
+            if (!datos || datos.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No hay delegaciones registradas.</td></tr>';
+                return;
+            }
+
+            datos.forEach(d => {
+                const orgsSector = obtenerOrgsDeDelegacion(d);
+                const conDirectiva = orgsSector.filter(o => o.presidente || o.secretario || o.tesorero).length;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><strong>${d.codigo}</strong></td>
+                    <td>
+                        <div class="fw-bold">${d.nombre}</div>
+                        <small class="text-muted">${d.direccion || 'Prat 451'} · ${d.comuna || 'La Serena'}</small>
+                    </td>
+                    <td>
+                        <span class="badge bg-light text-dark border">📍 ${d.territorio || 'Territorio Comunal'}</span>
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick="abrirModalOrgSector(${d.id_delegacion})">
+                            🏛️ Organizaciones (${orgsSector.length}) · Directiva (${conDirectiva})
+                        </button>
+                    </td>
+                    <td><span class="badge ${d.estado === 'ACTIVO' ? 'bg-success' : 'bg-secondary'}">${d.estado}</span></td>
+                    <td class="text-end text-nowrap">
+                        <button class="btn btn-sm btn-outline-warning me-1" onclick="modalEditarDelegacion(${d.id_delegacion})">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="eliminarDelegacion(${d.id_delegacion})">Eliminar</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function abrirModalOrgSector(idDelegacion) {
+            delegacionSeleccionada = listaDelegaciones.find(d => Number(d.id_delegacion) === Number(idDelegacion));
+            if (!delegacionSeleccionada) return;
+
+            document.getElementById('tituloModalOrgSector').textContent = `🏛️ Organizaciones de ${delegacionSeleccionada.codigo} - ${delegacionSeleccionada.nombre}`;
+            document.getElementById('subtituloModalOrgSector').textContent = `Territorio: ${delegacionSeleccionada.territorio || delegacionSeleccionada.nombre} · Gestión de directiva (Presidente, Secretario y Tesorero con RUT).`;
+            document.getElementById('orgSectorNombre').value = '';
+            document.getElementById('orgSectorTerritorio').value = delegacionSeleccionada.territorio || delegacionSeleccionada.nombre;
+
+            renderizarTablaOrgSector();
+            modalOrgSectorBS.show();
+        }
+
+        function renderizarTablaOrgSector() {
+            const tbody = document.getElementById('tbodyOrgSector');
+            if (!delegacionSeleccionada) return;
+
+            const orgs = obtenerOrgsDeDelegacion(delegacionSeleccionada);
+            tbody.innerHTML = '';
+
+            if (orgs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No hay organizaciones registradas en esta delegación aún.</td></tr>';
+                return;
+            }
+
+            orgs.forEach(o => {
+                const p = separarNombreRut(o.presidente);
+                const s = separarNombreRut(o.secretario);
+                const t = separarNombreRut(o.tesorero);
+
+                const pres = p.nombre ? `<strong>${p.nombre}</strong><br><small class="text-muted">${p.rut || 'Sin RUT'}</small>` : '<span class="text-muted">Sin asignar</span>';
+                const sec = s.nombre ? `<strong>${s.nombre}</strong><br><small class="text-muted">${s.rut || 'Sin RUT'}</small>` : '<span class="text-muted">Sin asignar</span>';
+                const tes = t.nombre ? `<strong>${t.nombre}</strong><br><small class="text-muted">${t.rut || 'Sin RUT'}</small>` : '<span class="text-muted">Sin asignar</span>';
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="fw-bold">${o.codigo || '-'}</td>
+                        <td>
+                            <div class="fw-semibold">${o.nombre}</div>
+                            <small class="text-muted">${o.subfamilia || 'Junta de Vecinos'} · 📍 ${o.territorio || delegacionSeleccionada.territorio || delegacionSeleccionada.nombre}</small>
+                        </td>
+                        <td class="small">${pres}</td>
+                        <td class="small">${sec}</td>
+                        <td class="small">${tes}</td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-sm btn-outline-dark" onclick="abrirModalDirectiva(${o.id_organizacion})">
+                                ✏️ Directiva / RUT
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function crearOrganizacionEnSector(e) {
+            e.preventDefault();
+            if (!delegacionSeleccionada) return;
+
+            const nombre = document.getElementById('orgSectorNombre').value.trim();
+            const subfamilia = document.getElementById('orgSectorSubfamilia').value;
+            const territorio = document.getElementById('orgSectorTerritorio').value.trim() || delegacionSeleccionada.territorio || delegacionSeleccionada.nombre;
+
+            const payload = {
+                nombre,
+                subfamilia,
+                tipo_organizacion: subfamilia === 'Junta de Vecinos' ? 'Organización Territorial' : 'Organización Funcional',
+                id_delegacion: delegacionSeleccionada.id_delegacion,
+                territorio,
+                estado: 'VIGENTE'
+            };
+
+            const res = await fetch(`${API}/organizaciones`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify(payload)
+            });
+            const json = await res.json();
+            if (json.success) {
+                document.getElementById('orgSectorNombre').value = '';
+                await cargarOrganizacionesGlobal();
+                renderizarTablaOrgSector();
+                filtrarDelegaciones(paginaActual);
+                Swal.fire({ icon: 'success', title: 'Organización Agregada', text: 'Ahora puedes asignar su Presidente, Secretario y Tesorero.', timer: 1500, showConfirmButton: false });
+            } else {
+                Swal.fire('Error', json.message || 'No se pudo registrar la organización', 'error');
+            }
+        }
+
+        function abrirModalDirectiva(idOrg) {
+            const org = todasOrganizaciones.find(o => Number(o.id_organizacion) === Number(idOrg));
+            if (!org) return;
+
+            const p = separarNombreRut(org.presidente);
+            const s = separarNombreRut(org.secretario);
+            const t = separarNombreRut(org.tesorero);
+
+            document.getElementById('dirIdOrg').value = org.id_organizacion;
+            document.getElementById('dirNombreOrg').textContent = `${org.codigo || ''} - ${org.nombre}`;
+            document.getElementById('dirPresNombre').value = p.nombre;
+            document.getElementById('dirPresRut').value = p.rut;
+            document.getElementById('dirSecNombre').value = s.nombre;
+            document.getElementById('dirSecRut').value = s.rut;
+            document.getElementById('dirTesNombre').value = t.nombre;
+            document.getElementById('dirTesRut').value = t.rut;
+
+            modalDirectivaOrgBS.show();
+        }
+
+        async function guardarDirectivaOrg(e) {
+            e.preventDefault();
+            const idOrg = document.getElementById('dirIdOrg').value;
+
+            const cargos = [
+                { cargo: 'Presidente', nombre: document.getElementById('dirPresNombre').value.trim(), rut: document.getElementById('dirPresRut').value.trim() },
+                { cargo: 'Secretario', nombre: document.getElementById('dirSecNombre').value.trim(), rut: document.getElementById('dirSecRut').value.trim() },
+                { cargo: 'Tesorero', nombre: document.getElementById('dirTesNombre').value.trim(), rut: document.getElementById('dirTesRut').value.trim() }
+            ];
+
+            for (const c of cargos) {
+                if ((c.nombre && !c.rut) || (!c.nombre && c.rut)) {
+                    Swal.fire('Atención', `Para ${c.cargo} debes completar tanto el Nombre como el RUT.`, 'warning');
+                    return;
+                }
+            }
+
+            try {
+                for (const c of cargos) {
+                    if (c.nombre && c.rut) {
+                        const res = await fetch(`${API}/organizaciones/${idOrg}/directiva`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'include',
+                            body: JSON.stringify({ cargo: c.cargo, nombre: c.nombre, rut: c.rut })
+                        });
+                        const data = await res.json();
+                        if (!data.success) throw new Error(data.message);
+                    }
+                }
+
+                modalDirectivaOrgBS.hide();
+                await cargarOrganizacionesGlobal();
+                renderizarTablaOrgSector();
+                filtrarDelegaciones(paginaActual);
+                Swal.fire({ icon: 'success', title: 'Organigrama Guardado', text: 'Directiva y RUT actualizados.', timer: 1400, showConfirmButton: false });
+            } catch (err) {
+                Swal.fire('Error', err.message || 'No se pudo actualizar la directiva', 'error');
+            }
+        }
+
+        function renderizarPaginador(totalRegistros, totalPaginas, desde, hasta) {
+            const infoText = document.getElementById('infoPaginacionDelegaciones');
+            const ulPaginador = document.getElementById('paginadorDelegaciones');
+
+            if (totalRegistros === 0) {
+                infoText.textContent = 'Mostrando 0 a 0 de 0 registros';
+                ulPaginador.innerHTML = '';
+                return;
+            } else {
+                infoText.textContent = `Mostrando ${desde} a ${hasta} de ${totalRegistros} registros`;
+            }
+
+            ulPaginador.innerHTML = '';
+
+            ulPaginador.innerHTML += `
+                <li class="page-item ${paginaActual === 1 ? 'disabled' : ''}">
+                    <button class="page-link" onclick="filtrarDelegaciones(${paginaActual - 1})">Anterior</button>
+                </li>
+            `;
+
+            for (let i = 1; i <= totalPaginas; i++) {
+                ulPaginador.innerHTML += `
+                    <li class="page-item ${i === paginaActual ? 'active' : ''}">
+                        <button class="page-link" onclick="filtrarDelegaciones(${i})">${i}</button>
+                    </li>
+                `;
+            }
+
+            ulPaginador.innerHTML += `
+                <li class="page-item ${paginaActual === totalPaginas ? 'disabled' : ''}">
+                    <button class="page-link" onclick="filtrarDelegaciones(${paginaActual + 1})">Siguiente</button>
+                </li>
+            `;
+        }
+
+        function obtenerSiguienteCodigoDelegacion(lista) {
+            const numerosUsados = lista
+                .map(d => extraerNumeroCodigo(d.codigo))
+                .filter(n => n > 0)
+                .sort((a, b) => a - b);
+
+            let siguiente = 1;
+            while (numerosUsados.includes(siguiente)) {
+                siguiente++;
+            }
+
+            return `DEL-${String(siguiente).padStart(3, '0')}`;
+        }
+
+        function modalNuevaDelegacion() {
+            const codigoSugerido = obtenerSiguienteCodigoDelegacion(listaDelegaciones);
+
+            Swal.fire({
+                title: 'Nueva Delegación Municipal',
+                html: `
+                    <div class="text-start" style="font-size: 0.9rem;">
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Código (Automático)</label>
+                            <input id="sw-del-codigo" class="form-control bg-light" value="${codigoSugerido}" readonly style="background-color: #e9ecef;">
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Nombre Delegación *</label>
+                            <input id="sw-del-nombre" class="form-control" placeholder="Ej: Delegación Las Compañías">
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Territorio / Sector Asignado *</label>
+                            <input id="sw-del-territorio" class="form-control" placeholder="Ej: Territorio Norte - Las Compañías Alta y Baja">
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Dirección</label>
+                            <input id="sw-del-dir" class="form-control" placeholder="Ej: Av. Esmeralda 2450">
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Comuna</label>
+                            <input id="sw-del-comuna" class="form-control bg-light" value="La Serena" readonly disabled>
+                        </div>
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Guardar',
+                cancelButtonText: 'Cancelar',
+                preConfirm: () => {
+                    const codigo = document.getElementById('sw-del-codigo').value.trim();
+                    const nombre = document.getElementById('sw-del-nombre').value.trim();
+                    const territorio = document.getElementById('sw-del-territorio').value.trim();
+                    if (!codigo || !nombre) {
+                        Swal.showValidationMessage('El Nombre de la delegación es obligatorio.');
+                        return false;
+                    }
+                    return {
+                        codigo,
+                        nombre,
+                        territorio: territorio || nombre,
+                        direccion: document.getElementById('sw-del-dir').value.trim() || 'Prat 451',
+                        comuna: 'La Serena',
+                        estado: 'ACTIVO'
+                    };
+                }
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    await fetch(`${API}/delegaciones`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify(result.value)
+                    });
+                    Swal.fire('¡Guardado!', 'Delegación registrada.', 'success');
+                    cargarDelegacionesBD(paginaActual);
+                }
+            });
+        }
+
+        function modalEditarDelegacion(id) {
+            const d = listaDelegaciones.find(item => Number(item.id_delegacion) === Number(id));
+            if (!d) return;
+
+            Swal.fire({
+                title: 'Editar Delegación',
+                html: `
+                    <div class="text-start" style="font-size: 0.9rem;">
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Código *</label>
+                            <input id="sw-edit-del-codigo" class="form-control" value="${d.codigo}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Nombre *</label>
+                            <input id="sw-edit-del-nombre" class="form-control" value="${d.nombre}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Territorio / Sector Asignado *</label>
+                            <input id="sw-edit-del-territorio" class="form-control" value="${d.territorio || ''}" placeholder="Ej: Territorio Valle de Elqui y Sectores Rurales">
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Dirección</label>
+                            <input id="sw-edit-del-dir" class="form-control" value="${d.direccion || ''}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Comuna</label>
+                            <input class="form-control bg-light" value="La Serena" readonly disabled>
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Estado</label>
+                            <select id="sw-edit-del-est" class="form-select">
+                                <option value="ACTIVO" ${d.estado === 'ACTIVO' ? 'selected' : ''}>ACTIVO</option>
+                                <option value="INACTIVO" ${d.estado === 'INACTIVO' ? 'selected' : ''}>INACTIVO</option>
+                            </select>
+                        </div>
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Actualizar',
+                cancelButtonText: 'Cancelar',
+                preConfirm: () => {
+                    const codigo = document.getElementById('sw-edit-del-codigo').value.trim();
+                    const nombre = document.getElementById('sw-edit-del-nombre').value.trim();
+                    const territorio = document.getElementById('sw-edit-del-territorio').value.trim();
+                    if (!codigo || !nombre) {
+                        Swal.showValidationMessage('Código y Nombre son obligatorios.');
+                        return false;
+                    }
+                    return {
+                        codigo,
+                        nombre,
+                        territorio: territorio || nombre,
+                        direccion: document.getElementById('sw-edit-del-dir').value.trim() || 'Prat 451',
+                        comuna: 'La Serena',
+                        estado: document.getElementById('sw-edit-del-est').value
+                    };
+                }
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    await fetch(`${API}/delegaciones/${id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify(result.value)
+                    });
+                    Swal.fire('¡Actualizado!', 'Delegación modificada.', 'success');
+                    cargarDelegacionesBD(paginaActual);
+                }
+            });
+        }
+
+        function eliminarDelegacion(id) {
+            Swal.fire({
+                title: '¿Eliminar Delegación?',
+                text: 'Esta acción no se puede deshacer.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                confirmButtonText: 'Eliminar',
+                cancelButtonText: 'Cancelar'
+            }).then(async (res) => {
+                if (res.isConfirmed) {
+                    await fetch(`${API}/delegaciones/${id}`, { method: 'DELETE', credentials: 'include' });
+                    cargarDelegacionesBD(paginaActual);
+                }
+            });
+        }
+
+        function exportarExcelDelegaciones() {
+            let csv = 'Codigo,Delegacion,Territorio,Direccion,Comuna,Organizaciones,Estado\n';
+            listaDelegaciones.forEach(d => {
+                const orgsCount = obtenerOrgsDeDelegacion(d).length;
+                csv += `"${d.codigo}","${d.nombre}","${d.territorio || ''}","${d.direccion || ''}","${d.comuna || 'La Serena'}","${orgsCount}","${d.estado}"\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Delegaciones_Territorios_LaSerena.csv';
+            a.click();
+        }
+    </script>
+</body>
+</html>

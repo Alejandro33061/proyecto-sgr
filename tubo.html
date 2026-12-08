@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión Territorial, Cartas y Compromisos - Muni La Serena</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <link href="style.css" rel="stylesheet">
+    <style>
+        .kanban-board {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(260px, 1fr));
+            gap: 14px;
+            align-items: start;
+        }
+        @media (max-width: 1100px) {
+            .kanban-board { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 650px) {
+            .kanban-board { grid-template-columns: 1fr; }
+        }
+        .kanban-col {
+            background: #e9ecef;
+            border-radius: 10px;
+            padding: 12px;
+            height: calc(100vh - 255px);
+            min-height: 360px;
+            display: flex;
+            flex-direction: column;
+            transition: background-color 0.15s ease, outline 0.15s ease;
+        }
+        .kanban-col.drag-over {
+            background-color: #fde8e9;
+            outline: 2px dashed #8B1E28;
+        }
+        .kanban-header {
+            font-weight: 700;
+            font-size: 0.92rem;
+            padding: 8px 10px;
+            border-radius: 7px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #fff;
+            flex-shrink: 0;
+        }
+        .kanban-items-scroll {
+            overflow-y: auto;
+            flex-grow: 1;
+            padding-right: 4px;
+        }
+        .kanban-items-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .kanban-items-scroll::-webkit-scrollbar-thumb {
+            background-color: rgba(139, 30, 40, 0.35);
+            border-radius: 4px;
+        }
+        .hdr-ingresado { background-color: #495057; }
+        .hdr-pendiente { background-color: #d97706; }
+        .hdr-proceso   { background-color: #0284c7; }
+        .hdr-realizado { background-color: #15803d; }
+
+        .kanban-card {
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 9px;
+            border-left: 4px solid #8B1E28;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.06);
+            cursor: grab;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .kanban-card:active { cursor: grabbing; }
+        .kanban-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 12px rgba(0,0,0,0.12);
+        }
+        .kanban-card.es-carta {
+            border-left-color: #0284c7;
+            background-color: #f8fcff;
+        }
+        .kanban-card.es-compromiso {
+            border-left-color: #d97706;
+            background-color: #fffdf7;
+        }
+        .kanban-card.es-interna {
+            border-left-color: #64748b;
+        }
+        .badge-dirigente-destacado {
+            background-color: #8B1E28;
+            color: #ffffff;
+            font-weight: 600;
+            font-size: 0.74rem;
+            padding: 4px 8px;
+            border-radius: 5px;
+            display: inline-block;
+        }
+        .pagination .page-item.active .page-link {
+            background-color: #8B1E28;
+            border-color: #8B1E28;
+            color: #ffffff;
+        }
+        .pagination .page-link {
+            color: #0d6efd;
+        }
+        .thumb-evidencia-box {
+            position: relative;
+            width: 82px;
+            height: 82px;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid #dee2e6;
+        }
+        .thumb-evidencia-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .thumb-evidencia-del {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(220, 53, 69, 0.92);
+            color: #fff;
+            font-weight: bold;
+            font-size: 13px;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="min-vh-100" style="background-color: #f4f6f9;">
+
+    <div id="navbar-container"></div>
+
+    <div class="container-fluid px-4 mt-3 mb-4" style="max-width: 1440px;">
+        <!-- Encabezado y Controles -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h3 style="color: #8B1E28;" class="m-0 fw-bold" id="tituloPaginaTubo">Gestión Territorial y Seguimiento</h3>
+                <p class="text-muted m-0 small" id="subtituloPaginaTubo">Control operativo unificado de atenciones ciudadanas, cartas formales y compromisos territoriales.</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <div class="btn-group" role="group">
+                    <button type="button" id="btnModoKanban" class="btn btn-sm text-white" style="background-color: #8B1E28;" onclick="cambiarModo('kanban')">
+                        🗂️ Modo Canvas
+                    </button>
+                    <button type="button" id="btnModoTabla" class="btn btn-sm btn-outline-secondary bg-white" onclick="cambiarModo('tabla')">
+                        📋 Modo Tabla
+                    </button>
+                </div>
+                <button class="btn btn-sm text-white fw-semibold px-3" style="background-color: #8B1E28;" id="btnNuevoRegistroPrincipal" onclick="abrirModalNuevo()">
+                    + Nuevo Registro
+                </button>
+            </div>
+        </div>
+
+        <!-- Filtros de Parámetros del Tubo -->
+        <div class="card p-3 shadow-sm border-0 mb-3">
+            <div class="row g-2 align-items-center">
+                <div class="col-md-3">
+                    <input type="text" id="filtroBusqueda" class="form-control form-control-sm" placeholder="Buscar RUT, solicitante, teléfono..." oninput="cargarTubo(1)">
+                </div>
+                <div class="col-md-2">
+                    <select id="filtroNaturaleza" class="form-select form-select-sm" onchange="aplicarFiltroNaturalezaYRenderizar(1)">
+                        <option value="">Todas las Naturalezas</option>
+                        <option value="ATENCION">👥 Solo Atenciones</option>
+                        <option value="CARTA">📄 Solo Cartas Formales</option>
+                        <option value="COMPROMISO">🤝 Solo Compromisos</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select id="filtroDelegacion" class="form-select form-select-sm" onchange="cargarTubo(1)">
+                        <option value="">Todas las Delegaciones</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select id="filtroTipo" class="form-select form-select-sm" onchange="cargarTubo(1)">
+                        <option value="">Todos los Tipos</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select id="filtroTrimestreScope" class="form-select form-select-sm" onchange="cargarTubo(1)">
+                        <option value="">Trimestre Activo (+ Arrastre)</option>
+                        <option value="arrastre">🕒 Solo Arrastre Trim. Anteriores</option>
+                        <option value="all">Todos los Trimestres</option>
+                    </select>
+                </div>
+                <div class="col-md-1 d-grid">
+                    <button class="btn btn-sm btn-outline-secondary" onclick="limpiarFiltros()">Limpiar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODO CANVAS / TUBO KANBAN DRAG & DROP -->
+        <div id="vistaKanban" class="kanban-board">
+            <div class="kanban-col" data-estado="INGRESADO" ondragover="permitirSoltar(event)" ondragleave="salirColumna(event)" ondrop="soltarTarjeta(event, 'INGRESADO')">
+                <div class="kanban-header hdr-ingresado">
+                    <span>📥 INGRESADO</span>
+                    <span class="badge bg-light text-dark" id="count-INGRESADO">0</span>
+                </div>
+                <div class="kanban-items-scroll" id="col-INGRESADO"></div>
+            </div>
+
+            <div class="kanban-col" data-estado="PENDIENTE" ondragover="permitirSoltar(event)" ondragleave="salirColumna(event)" ondrop="soltarTarjeta(event, 'PENDIENTE')">
+                <div class="kanban-header hdr-pendiente">
+                    <span>⏳ PENDIENTE</span>
+                    <span class="badge bg-light text-dark" id="count-PENDIENTE">0</span>
+                </div>
+                <div class="kanban-items-scroll" id="col-PENDIENTE"></div>
+            </div>
+
+            <div class="kanban-col" data-estado="EN PROCESO" ondragover="permitirSoltar(event)" ondragleave="salirColumna(event)" ondrop="soltarTarjeta(event, 'EN PROCESO')">
+                <div class="kanban-header hdr-proceso">
+                    <span>⚙️ EN PROCESO</span>
+                    <span class="badge bg-light text-dark" id="count-EN PROCESO">0</span>
+                </div>
+                <div class="kanban-items-scroll" id="col-EN PROCESO"></div>
+            </div>
+
+            <div class="kanban-col" data-estado="REALIZADO" ondragover="permitirSoltar(event)" ondragleave="salirColumna(event)" ondrop="soltarTarjeta(event, 'REALIZADO')">
+                <div class="kanban-header hdr-realizado">
+                    <span>✅ REALIZADO</span>
+                    <span class="badge bg-light text-dark" id="count-REALIZADO">0</span>
+                </div>
+                <div class="kanban-items-scroll" id="col-REALIZADO"></div>
+            </div>
+        </div>
+
+        <!-- MODO TABLA CON PAGINADOR DE 5 REGISTROS -->
+        <div id="vistaTabla" style="display: none;">
+            <div class="card p-3 shadow-sm border-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ID</th>
+                                <th>Naturaleza / Clasificación</th>
+                                <th>Solicitante / RUT / Teléfono</th>
+                                <th>Delegación</th>
+                                <th>Tipo / Sub-Atención</th>
+                                <th>Responsable</th>
+                                <th>Estado</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyTubo"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Paginador Modo Tabla -->
+            <div class="card p-3 shadow-sm border-0 mt-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="fw-bold text-dark small" id="infoPaginacionTubo">
+                        Mostrando 0 a 0 de 0 registros
+                    </div>
+                    <nav aria-label="Paginación del tubo">
+                        <ul class="pagination pagination-sm m-0" id="paginadorTubo"></ul>
+                    </nav>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL EMERGENTE NUEVO / EDITAR REGISTRO -->
+    <div class="modal fade" id="modalRegistroTubo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #8B1E28;">
+                    <h5 class="modal-title fw-bold" id="tituloModalTubo">Nuevo Registro</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="formTubo" onsubmit="guardarRegistroTubo(event)">
+                    <div class="modal-body">
+                        <input type="hidden" id="regId">
+                        <div class="row g-3">
+                            <!-- Naturaleza Excluyente: Atención vs Carta vs Compromiso -->
+                            <div class="col-12">
+                                <label class="form-label fw-bold mb-1">Naturaleza del Requerimiento (Seleccione una opción) *</label>
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <input type="radio" class="btn-check" name="regNaturaleza" id="natAtencion" value="ATENCION" checked>
+                                        <label class="btn btn-outline-secondary w-100 text-start fw-semibold" for="natAtencion">
+                                            👥 Atención Ciudadana
+                                            <div class="small fw-normal opacity-75">Demanda espontánea en mesón o terreno</div>
+                                        </label>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <input type="radio" class="btn-check" name="regNaturaleza" id="natCarta" value="CARTA">
+                                        <label class="btn btn-outline-primary w-100 text-start fw-semibold" for="natCarta">
+                                            📄 Carta Formal
+                                            <div class="small fw-normal opacity-75">Oficio o carta ingresada por vecino/JJVV</div>
+                                        </label>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <input type="radio" class="btn-check" name="regNaturaleza" id="natCompromiso" value="COMPROMISO">
+                                        <label class="btn btn-outline-warning text-dark w-100 text-start fw-semibold" for="natCompromiso">
+                                            🤝 Compromiso Territorial
+                                            <div class="small fw-normal opacity-75">Acuerdo adquirido en reunión o visita</div>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Opciones complementarias -->
+                            <div class="col-12">
+                                <div class="d-flex flex-wrap gap-3 bg-light p-2 rounded border">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="regEsInterna" onchange="toggleTelefonoRequerido()">
+                                        <label class="form-check-label fw-semibold" for="regEsInterna">🏢 Gestión Interna (Bandeja interna, no suma a meta ciudadana)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="regFelicitacion">
+                                        <label class="form-check-label fw-semibold text-success" for="regFelicitacion">⭐ Felicitación Formal (V°B° Delegado)</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">RUT / Documento *</label>
+                                <input type="text" id="regRut" class="form-control" maxlength="30" required placeholder="Ej. 12.345.678-9 o Pasaporte" onblur="verificarDirigenteModalTubo(this.value)">
+                                <div id="badgeCalidadModalTubo" class="mt-1" style="display: none;"></div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Nombre Solicitante / Org. *</label>
+                                <input type="text" id="regSolicitante" class="form-control" required placeholder="Nombre vecino o JJVV">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" id="lblTelefono">Teléfono Contacto *</label>
+                                <input type="text" id="regTelefono" class="form-control" required placeholder="+56 9 1234 5678">
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Delegación *</label>
+                                <select id="regDelegacion" class="form-select" required></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Funcionario Responsable *</label>
+                                <input type="text" id="regResponsable" class="form-control" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Fecha de Gestión *</label>
+                                <input type="date" id="regFechaGestion" class="form-control" required>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Tipo de Atención *</label>
+                                <select id="regTipo" class="form-select" required onchange="filtrarSubAtencionesModal()"></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Sub-Atención *</label>
+                                <select id="regSub" class="form-select" required></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Estado *</label>
+                                <select id="regEstado" class="form-select">
+                                    <option value="INGRESADO">INGRESADO</option>
+                                    <option value="PENDIENTE">PENDIENTE</option>
+                                    <option value="EN PROCESO">EN PROCESO</option>
+                                    <option value="REALIZADO">REALIZADO</option>
+                                </select>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Detalle / Observaciones *</label>
+                                <textarea id="regDescripcion" class="form-control" rows="3" required placeholder="Describe el requerimiento, folio de carta o compromiso adquirido..."></textarea>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Evidencias / Imágenes (Opcional)</label>
+                                <input type="file" id="regImagen" class="form-control form-control-sm" accept="image/*" multiple>
+                                <div id="regImagenActualInfo" class="mt-2"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn text-white" style="background-color: #8B1E28;">Guardar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="navbar.js"></script>
+    <script>
+        const paramsUrl = new URLSearchParams(window.location.search);
+        const vistaUrl = paramsUrl.get('vista');
+
+        const STORAGE_VISTA_TUBO = 'sgr_modo_vista_tubo';
+        let modoVista = localStorage.getItem(STORAGE_VISTA_TUBO) || 'kanban';
+        let registrosTuboRaw = [];
+        let registrosTubo = [];
+        let subAtencionesCatalogo = [];
+        let paginaTablaTubo = 1;
+        const limiteTablaTubo = 5;
+        let modalTuboBS;
+
+        let ultimoRutModalConsultado = '';
+        let calidadModalSeleccionada = null;
+        let imagenesConservadasTubo = [];
+
+        function obtenerListaImagenes(item) {
+            if (!item) return [];
+            if (Array.isArray(item.imagenes)) return item.imagenes.filter(Boolean);
+            const raw = item.imagen_url;
+            if (!raw) return [];
+            const str = String(raw).trim();
+            if (str.startsWith('[')) {
+                try {
+                    const arr = JSON.parse(str);
+                    return Array.isArray(arr) ? arr.filter(Boolean) : [];
+                } catch (e) {
+                    return [];
+                }
+            }
+            return [str];
+        }
+
+        function detectarNaturaleza(item) {
+            const desc = String(item.descripcion || '');
+            if (desc.startsWith('[Carta Formal]')) return 'CARTA';
+            if (desc.startsWith('[Compromiso Territorial]')) return 'COMPROMISO';
+            if (Number(item.es_carta_compromiso) === 1 || item.es_carta_compromiso === true) {
+                return desc.toLowerCase().includes('carta') ? 'CARTA' : 'COMPROMISO';
+            }
+            return 'ATENCION';
+        }
+
+        function limpiarPrefijoDescripcion(desc) {
+            return String(desc || '')
+                .replace(/^\[(Carta Formal|Compromiso Territorial)\]\s*/i, '')
+                .replace(/^\[(?:Atención\s+)?en calidad de\s+[^\]]+\]\s*/i, '')
+                .replace(/^\[(?:Atención\s+)?como Persona Natural\]\s*/i, '')
+                .trim();
+        }
+
+        function extraerInfoDirigenteTubo(item) {
+            const desc = String(item.descripcion || '');
+            const sol = String(item.solicitante || '');
+
+            const matchDesc = desc.match(/\[(?:Atención\s+)?en calidad de\s+([^\]]+?)\s+de\s+([^\]]+)\]/i);
+            if (matchDesc) {
+                return {
+                    esDirigente: true,
+                    cargo: matchDesc[1].trim(),
+                    organizacion: matchDesc[2].trim(),
+                    solicitanteLimpio: sol.replace(/\s*\([^)]+\)\s*$/, '').trim() || sol
+                };
+            }
+
+            const matchSol = sol.match(/^(.+?)\s*\((Presidente|Secretario|Tesorero)\s*-\s*([^)]+)\)\s*$/i);
+            if (matchSol) {
+                return {
+                    esDirigente: true,
+                    cargo: matchSol[2].trim(),
+                    organizacion: matchSol[3].trim(),
+                    solicitanteLimpio: matchSol[1].trim()
+                };
+            }
+
+            return {
+                esDirigente: false,
+                cargo: '',
+                organizacion: '',
+                solicitanteLimpio: sol || 'Sin Nombre'
+            };
+        }
+
+        function aplicarContextoVisual() {
+            const titulo = document.getElementById('tituloPaginaTubo');
+            const subtitulo = document.getElementById('subtituloPaginaTubo');
+            const btnNuevo = document.getElementById('btnNuevoRegistroPrincipal');
+
+            if (vistaUrl === 'cartas') {
+                document.title = 'Cartas y Compromisos - Muni La Serena';
+                titulo.innerText = '📜 Seguimiento de Cartas Formales y Compromisos';
+                subtitulo.innerText = 'Control diferenciado de Cartas Formales ingresadas y Compromisos Territoriales adquiridos.';
+                btnNuevo.innerText = '+ Nueva Carta o Compromiso';
+            } else {
+                document.title = 'Tubo de Gestión Territorial - Muni La Serena';
+                titulo.innerText = '🗂️ Tubo Unificado de Gestión Territorial';
+                subtitulo.innerText = 'Seguimiento operativo de Atenciones Ciudadanas, Cartas Formales y Compromisos Territoriales.';
+                btnNuevo.innerText = '+ Nuevo Registro en Tubo';
+            }
+
+            setTimeout(() => {
+                const linkTubo = document.querySelector('#nav-tubo a');
+                const linkCartas = document.querySelector('#nav-cartas a');
+                if (linkTubo && linkCartas) {
+                    linkTubo.classList.toggle('activo-fijo', vistaUrl !== 'cartas');
+                    linkCartas.classList.toggle('activo-fijo', vistaUrl === 'cartas');
+                }
+            }, 250);
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            aplicarContextoVisual();
+            cambiarModo(modoVista, false);
+            modalTuboBS = new bootstrap.Modal(document.getElementById('modalRegistroTubo'));
+            await cargarCatalogos();
+            await cargarTubo(1);
+        });
+
+        function verGaleriaRegistro(id, indiceInicial = 0) {
+            const item = registrosTuboRaw.find(r => String(r.id_atencion) === String(id));
+            const imgs = obtenerListaImagenes(item);
+            if (!imgs.length) return;
+
+            let idxActual = Math.max(0, Math.min(indiceInicial, imgs.length - 1));
+            const tieneVarias = imgs.length > 1;
+
+            const actualizarVistaCarrusel = () => {
+                const imgEl = document.getElementById('carruselImgActualTubo');
+                const cntEl = document.getElementById('carruselContadorTubo');
+                if (imgEl) imgEl.src = imgs[idxActual];
+                if (cntEl) cntEl.textContent = `Imagen ${idxActual + 1} de ${imgs.length}`;
+            };
+
+            const onKeyDown = (e) => {
+                if (!tieneVarias) return;
+                if (e.key === 'ArrowLeft') {
+                    idxActual = (idxActual - 1 + imgs.length) % imgs.length;
+                    actualizarVistaCarrusel();
+                } else if (e.key === 'ArrowRight') {
+                    idxActual = (idxActual + 1) % imgs.length;
+                    actualizarVistaCarrusel();
+                }
+            };
+
+            Swal.fire({
+                title: `Evidencia del Registro #${id}`,
+                html: `
+                    <div class="position-relative d-flex align-items-center justify-content-center bg-light rounded border p-2" style="min-height: 320px;">
+                        ${tieneVarias ? `<button type="button" id="btnCarruselPrevTubo" class="btn btn-dark btn-sm position-absolute start-0 ms-2 rounded-circle shadow" style="width:38px;height:38px;z-index:5;">◀</button>` : ''}
+                        <img id="carruselImgActualTubo" src="${imgs[idxActual]}" alt="Evidencia" class="img-fluid rounded" style="max-height: 430px; object-fit: contain;">
+                        ${tieneVarias ? `<button type="button" id="btnCarruselNextTubo" class="btn btn-dark btn-sm position-absolute end-0 me-2 rounded-circle shadow" style="width:38px;height:38px;z-index:5;">▶</button>` : ''}
+                    </div>
+                    <div class="mt-2 small fw-semibold text-muted" id="carruselContadorTubo">
+                        ${tieneVarias ? `Imagen ${idxActual + 1} de ${imgs.length}` : '1 imagen adjunta'}
+                    </div>
+                `,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Cerrar',
+                width: '720px',
+                didOpen: () => {
+                    const prevBtn = document.getElementById('btnCarruselPrevTubo');
+                    const nextBtn = document.getElementById('btnCarruselNextTubo');
+                    if (prevBtn) {
+                        prevBtn.addEventListener('click', () => {
+                            idxActual = (idxActual - 1 + imgs.length) % imgs.length;
+                            actualizarVistaCarrusel();
+                        });
+                    }
+                    if (nextBtn) {
+                        nextBtn.addEventListener('click', () => {
+                            idxActual = (idxActual + 1) % imgs.length;
+                            actualizarVistaCarrusel();
+                        });
+                    }
+                    document.addEventListener('keydown', onKeyDown);
+                },
+                willClose: () => {
+                    document.removeEventListener('keydown', onKeyDown);
+                }
+            });
+        }
+
+        async function verificarDirigenteModalTubo(rutInput, forzarConsulta = false) {
+            const rutLimpio = String(rutInput || '').trim();
+            const badgeDiv = document.getElementById('badgeCalidadModalTubo');
+
+            if (!rutLimpio) {
+                ultimoRutModalConsultado = '';
+                calidadModalSeleccionada = null;
+                badgeDiv.style.display = 'none';
+                badgeDiv.innerHTML = '';
+                return;
+            }
+
+            if (!forzarConsulta && rutLimpio === ultimoRutModalConsultado) return;
+            ultimoRutModalConsultado = rutLimpio;
+
+            try {
+                const res = await fetch(`/api/dirigentes/buscar?rut=${encodeURIComponent(rutLimpio)}`);
+                const json = await res.json();
+
+                if (!json.success || !json.encontrado || !json.datos || json.datos.length === 0) {
+                    calidadModalSeleccionada = null;
+                    badgeDiv.style.display = 'none';
+                    badgeDiv.innerHTML = '';
+                    return;
+                }
+
+                const cargos = json.datos;
+                const principal = cargos[0];
+
+                const inputSol = document.getElementById('regSolicitante');
+                if (!inputSol.value.trim() && principal.nombre) {
+                    inputSol.value = principal.nombre;
+                }
+                const inputTel = document.getElementById('regTelefono');
+                if (!inputTel.value.trim() && principal.telefono) {
+                    inputTel.value = principal.telefono;
+                }
+
+                const opcionesHtml = cargos.map((c, idx) => `
+                    <div class="form-check text-start border rounded p-2 mb-2 bg-light">
+                        <input class="form-check-input" type="radio" name="optCalidadModalTubo" id="optCargoModal_${idx}" value="${idx}" ${idx === 0 ? 'checked' : ''}>
+                        <label class="form-check-label fw-semibold" for="optCargoModal_${idx}">
+                            En calidad de <span style="color: #8B1E28;">${c.cargo}</span><br>
+                            <small class="text-muted">${c.nombre_organizacion}</small>
+                        </label>
+                    </div>
+                `).join('');
+
+                const result = await Swal.fire({
+                    title: 'Dirigente Comunitario Detectado',
+                    html: `
+                        <p class="mb-2">El RUT <strong>${rutLimpio}</strong> pertenece a <strong>${principal.nombre}</strong>.</p>
+                        <p class="small text-muted mb-3">¿En qué calidad realiza este registro?</p>
+                        ${opcionesHtml}
+                        <div class="form-check text-start border rounded p-2 bg-white">
+                            <input class="form-check-input" type="radio" name="optCalidadModalTubo" id="optNaturalModal" value="NATURAL">
+                            <label class="form-check-label fw-semibold" for="optNaturalModal">
+                                Como Persona Natural (Vecino particular)
+                            </label>
+                        </div>
+                    `,
+                    icon: 'question',
+                    confirmButtonColor: '#8B1E28',
+                    confirmButtonText: 'Confirmar calidad',
+                    allowOutsideClick: false,
+                    preConfirm: () => {
+                        const sel = document.querySelector('input[name="optCalidadModalTubo"]:checked');
+                        return sel ? sel.value : '0';
+                    }
+                });
+
+                if (result.isConfirmed) {
+                    if (result.value === 'NATURAL') {
+                        calidadModalSeleccionada = { tipo: 'NATURAL' };
+                        badgeDiv.innerHTML = `
+                            <span class="badge bg-secondary">Persona Natural</span>
+                            <a href="#" class="small ms-1" onclick="event.preventDefault(); verificarDirigenteModalTubo(document.getElementById('regRut').value, true);">Cambiar</a>
+                        `;
+                    } else {
+                        const elegido = cargos[parseInt(result.value, 10)] || principal;
+                        calidadModalSeleccionada = {
+                            tipo: 'DIRIGENTE',
+                            cargo: elegido.cargo,
+                            organizacion: elegido.nombre_organizacion
+                        };
+                        badgeDiv.innerHTML = `
+                            <span class="badge" style="background-color: #8B1E28;">${elegido.cargo} - ${elegido.nombre_organizacion}</span>
+                            <a href="#" class="small ms-1" onclick="event.preventDefault(); verificarDirigenteModalTubo(document.getElementById('regRut').value, true);">Cambiar</a>
+                        `;
+                    }
+                    badgeDiv.style.display = 'block';
+                }
+            } catch (e) {
+                console.error('Error verificando dirigente:', e);
+            }
+        }
+
+        function obtenerFechaHoyISO() {
+            const hoy = new Date();
+            const yyyy = hoy.getFullYear();
+            const mm = String(hoy.getMonth() + 1).padStart(2, '0');
+            const dd = String(hoy.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function obtenerIdTrimestreActualUI() {
+            const selNavbar = document.querySelector('#navbar-container select, #selectorTrimestre, #selectTrimestreGlobal');
+            if (selNavbar && selNavbar.value) return Number(selNavbar.value);
+            const guardado = localStorage.getItem('id_trimestre_activo') || localStorage.getItem('trimestre_activo_id');
+            return guardado ? Number(guardado) : null;
+        }
+
+        function obtenerBadgeOrigen(item) {
+            const idOrigen = Number(item.id_trimestre_origen_real || item.id_trimestre_origen || item.id_trimestre || 0);
+            if (!idOrigen) return '';
+
+            let numTrim = Number(item.trimestre_origen_numero || 0);
+            if (!numTrim) {
+                let nombreOrig = String(item.trimestre_origen_nombre || '');
+                if (!nombreOrig) {
+                    const optNav = document.querySelector(`#navbar-container select option[value="${idOrigen}"]`);
+                    if (optNav) nombreOrig = optNav.textContent || '';
+                }
+                const matchNum = nombreOrig.match(/Trimestre\s*(\d+)/i) || nombreOrig.match(/(\d+)/);
+                numTrim = matchNum ? Number(matchNum[1]) : (idOrigen === 1 ? 3 : 4);
+            }
+
+            const anioTrim = item.trimestre_origen_anio || '2026';
+            const ordinales = { 1: '1er trimestre', 2: '2do trimestre', 3: '3er trimestre', 4: '4to trimestre' };
+            const etiquetaTrim = ordinales[numTrim] || `Trimestre ${numTrim}`;
+
+            const idActualUI = obtenerIdTrimestreActualUI() || Number(item.id_trimestre || 0);
+            const esArrastre = idActualUI && idOrigen !== idActualUI;
+
+            const estiloBadge = esArrastre
+                ? 'background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba;'
+                : 'background-color: #e2e8f0; color: #334155; border: 1px solid #cbd5e1;';
+
+            return `<span class="badge ms-1" style="${estiloBadge}" title="Actividad originada en ${etiquetaTrim} ${anioTrim}">🕒 Origen: ${etiquetaTrim} ${anioTrim}</span>`;
+        }
+
+        function obtenerBadgePuntaje(item) {
+            if (Number(item.puntua_semaforo) === 0) {
+                return '<span class="badge bg-light text-secondary border ms-1" title="Registrado como respaldo: no suma puntaje en Semáforo">⚪ Sin puntaje</span>';
+            }
+            return '';
+        }
+
+        function obtenerBadgeNaturalezaHtml(item) {
+            const nat = detectarNaturaleza(item);
+            if (nat === 'CARTA') {
+                return '<span class="badge bg-primary">📄 Carta Formal</span>';
+            }
+            if (nat === 'COMPROMISO') {
+                return '<span class="badge bg-warning text-dark">🤝 Compromiso</span>';
+            }
+            if (item.es_gestion_interna) {
+                return '<span class="badge bg-secondary">🏢 Gestión Interna</span>';
+            }
+            return '<span class="badge bg-light text-dark border">👥 Atención</span>';
+        }
+
+        async function cargarCatalogos() {
+            const [resDel, resTip, resSub] = await Promise.all([
+                fetch('/api/delegaciones?limit=100'),
+                fetch('/api/tipos-atencion'),
+                fetch('/api/sub-atenciones')
+            ]);
+            const dDel = await resDel.json();
+            const dTip = await resTip.json();
+            const dSub = await resSub.json();
+
+            if (dDel.success) {
+                const fDel = document.getElementById('filtroDelegacion');
+                const rDel = document.getElementById('regDelegacion');
+                dDel.datos.forEach(d => {
+                    fDel.innerHTML += `<option value="${d.nombre}">${d.nombre}</option>`;
+                    rDel.innerHTML += `<option value="${d.codigo} | ${d.nombre}">${d.codigo} | ${d.nombre}</option>`;
+                });
+            }
+            if (dTip.success) {
+                const fTip = document.getElementById('filtroTipo');
+                const rTip = document.getElementById('regTipo');
+                dTip.datos.forEach(t => {
+                    fTip.innerHTML += `<option value="${t.nombre}">${t.nombre}</option>`;
+                    rTip.innerHTML += `<option value="${t.nombre}">${t.nombre}</option>`;
+                });
+            }
+            if (dSub.success) {
+                subAtencionesCatalogo = dSub.datos;
+                filtrarSubAtencionesModal();
+            }
+        }
+
+        function filtrarSubAtencionesModal() {
+            const tipoSel = document.getElementById('regTipo').value;
+            const rSub = document.getElementById('regSub');
+            rSub.innerHTML = '';
+            const filtradas = subAtencionesCatalogo.filter(s => !tipoSel || s.tipo_asociado === tipoSel);
+            if (filtradas.length > 0) {
+                filtradas.forEach(s => {
+                    rSub.innerHTML += `<option value="${s.nombre}">${s.nombre}</option>`;
+                });
+            } else {
+                rSub.innerHTML = `<option value="General / Sin sub-atención específica">General / Sin sub-atención específica</option>`;
+            }
+        }
+
+        async function cargarTubo(pagina = 1) {
+            paginaTablaTubo = pagina;
+            const search = encodeURIComponent(document.getElementById('filtroBusqueda').value);
+            const delegacion = encodeURIComponent(document.getElementById('filtroDelegacion').value);
+            const tipo = encodeURIComponent(document.getElementById('filtroTipo').value);
+            const scopeVal = document.getElementById('filtroTrimestreScope').value;
+
+            const soloCartasParam = vistaUrl === 'cartas' ? '&solo_cartas=1' : '';
+            const idTrimestreParam = scopeVal === 'all' ? 'all' : (obtenerIdTrimestreActualUI() || '');
+            const soloArrastreParam = scopeVal === 'arrastre' ? '&solo_arrastre=1' : '';
+
+            const url = `/api/atenciones?limit=300&search=${search}&delegacion=${delegacion}&tipo_atencion=${tipo}${soloCartasParam}&id_trimestre=${idTrimestreParam}${soloArrastreParam}`;
+            const res = await fetch(url);
+            const data = await res.json();
+            if (data.success) {
+                registrosTuboRaw = data.datos;
+                aplicarFiltroNaturalezaYRenderizar(pagina);
+            }
+        }
+
+        function aplicarFiltroNaturalezaYRenderizar(pagina = 1) {
+            paginaTablaTubo = pagina;
+            const natFiltro = document.getElementById('filtroNaturaleza').value;
+            if (!natFiltro) {
+                registrosTubo = [...registrosTuboRaw];
+            } else {
+                registrosTubo = registrosTuboRaw.filter(item => detectarNaturaleza(item) === natFiltro);
+            }
+            renderizarTubo();
+        }
+
+        function limpiarFiltros() {
+            document.getElementById('filtroBusqueda').value = '';
+            document.getElementById('filtroNaturaleza').value = '';
+            document.getElementById('filtroDelegacion').value = '';
+            document.getElementById('filtroTipo').value = '';
+            document.getElementById('filtroTrimestreScope').value = '';
+            cargarTubo(1);
+        }
+
+        function cambiarModo(modo, rerender = true) {
+            modoVista = modo === 'tabla' ? 'tabla' : 'kanban';
+            localStorage.setItem(STORAGE_VISTA_TUBO, modoVista);
+
+            const btnK = document.getElementById('btnModoKanban');
+            const btnT = document.getElementById('btnModoTabla');
+
+            if (modoVista === 'kanban') {
+                btnK.className = 'btn btn-sm text-white';
+                btnK.style.backgroundColor = '#8B1E28';
+                btnT.className = 'btn btn-sm btn-outline-secondary bg-white';
+                btnT.style = '';
+            } else {
+                btnT.className = 'btn btn-sm text-white';
+                btnT.style.backgroundColor = '#8B1E28';
+                btnK.className = 'btn btn-sm btn-outline-secondary bg-white';
+                btnK.style = '';
+            }
+
+            document.getElementById('vistaKanban').style.display = modoVista === 'kanban' ? 'grid' : 'none';
+            document.getElementById('vistaTabla').style.display = modoVista === 'tabla' ? 'block' : 'none';
+            if (rerender) renderizarTubo();
+        }
+
+        function irAPaginaTubo(numPagina) {
+            const totalPaginas = Math.max(1, Math.ceil(registrosTubo.length / limiteTablaTubo));
+            if (numPagina < 1 || numPagina > totalPaginas) return;
+            paginaTablaTubo = numPagina;
+            renderizarTablaPaginada();
+        }
+
+        function renderizarTablaPaginada() {
+            const estados = ['INGRESADO', 'PENDIENTE', 'EN PROCESO', 'REALIZADO'];
+            const tbody = document.getElementById('tbodyTubo');
+            const infoEl = document.getElementById('infoPaginacionTubo');
+            const pagEl = document.getElementById('paginadorTubo');
+            tbody.innerHTML = '';
+
+            const total = registrosTubo.length;
+            if (total === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">No hay registros para los filtros seleccionados.</td></tr>`;
+                infoEl.textContent = 'Mostrando 0 a 0 de 0 registros';
+                pagEl.innerHTML = '';
+                return;
+            }
+
+            const totalPaginas = Math.ceil(total / limiteTablaTubo);
+            if (paginaTablaTubo > totalPaginas) paginaTablaTubo = totalPaginas;
+
+            const inicio = (paginaTablaTubo - 1) * limiteTablaTubo;
+            const fin = Math.min(inicio + limiteTablaTubo, total);
+            const paginaDatos = registrosTubo.slice(inicio, fin);
+
+            infoEl.textContent = `Mostrando ${inicio + 1} a ${fin} de ${total} registros`;
+
+            let pagHtml = `
+                <li class="page-item ${paginaTablaTubo === 1 ? 'disabled' : ''}">
+                    <button class="page-link" onclick="irAPaginaTubo(${paginaTablaTubo - 1})">Anterior</button>
+                </li>
+            `;
+            for (let i = 1; i <= totalPaginas; i++) {
+                pagHtml += `
+                    <li class="page-item ${i === paginaTablaTubo ? 'active' : ''}">
+                        <button class="page-link" onclick="irAPaginaTubo(${i})">${i}</button>
+                    </li>
+                `;
+            }
+            pagHtml += `
+                <li class="page-item ${paginaTablaTubo === totalPaginas ? 'disabled' : ''}">
+                    <button class="page-link" onclick="irAPaginaTubo(${paginaTablaTubo + 1})">Siguiente</button>
+                </li>
+            `;
+            pagEl.innerHTML = pagHtml;
+
+            paginaDatos.forEach(item => {
+                const estNormalizado = estados.includes(item.estado) ? item.estado : 'INGRESADO';
+                const jsonItem = JSON.stringify(item).replace(/'/g, "&#39;");
+                const badgeTipo = obtenerBadgeNaturalezaHtml(item);
+                const badgeFelic = item.tiene_felicitacion_formal ? '<span class="badge bg-success ms-1">⭐ Felicitación</span>' : '';
+                const badgeOrigen = obtenerBadgeOrigen(item);
+                const badgePuntaje = obtenerBadgePuntaje(item);
+                const infoDir = extraerInfoDirigenteTubo(item);
+                const badgeDirHtml = infoDir.esDirigente
+                    ? `<div class="mt-1"><span class="badge-dirigente-destacado">🏛️ ${infoDir.cargo} · ${infoDir.organizacion}</span></div>`
+                    : '';
+
+                const imgs = obtenerListaImagenes(item);
+                const textoBtnImg = imgs.length > 1 ? `Ver imágenes (${imgs.length})` : 'Ver imagen';
+                const btnVerImg = imgs.length > 0
+                    ? `<button class="btn btn-sm btn-outline-primary me-1" onclick="verGaleriaRegistro(${item.id_atencion})">${textoBtnImg}</button>`
+                    : '';
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="fw-bold">#${item.id_atencion}</td>
+                        <td>${badgeTipo}${badgeFelic}${badgePuntaje}${badgeOrigen}</td>
+                        <td>
+                            <div class="fw-bold">${infoDir.solicitanteLimpio}</div>
+                            ${badgeDirHtml}
+                            <small class="text-muted">${item.rut} · 📞 ${item.telefono_solicitante || '-'}</small>
+                        </td>
+                        <td>${item.delegacion}</td>
+                        <td>${item.tipo_atencion}<br><small class="text-muted">${item.sub_atencion}</small></td>
+                        <td>${item.usuario_responsable}</td>
+                        <td>
+                            <select class="form-select form-select-sm" onchange="cambiarEstadoDirecto(${item.id_atencion}, this.value)">
+                                ${estados.map(e => `<option value="${e}" ${e === estNormalizado ? 'selected' : ''}>${e}</option>`).join('')}
+                            </select>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            ${btnVerImg}
+                            <button class="btn btn-sm btn-outline-warning me-1" onclick='editarRegistro(${jsonItem})'>Editar</button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="eliminarRegistroTubo(${item.id_atencion})">Eliminar</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function renderizarTubo() {
+            const estados = ['INGRESADO', 'PENDIENTE', 'EN PROCESO', 'REALIZADO'];
+            estados.forEach(est => {
+                const cont = document.getElementById(`col-${est}`);
+                if (cont) cont.innerHTML = '';
+            });
+
+            const conteos = { 'INGRESADO': 0, 'PENDIENTE': 0, 'EN PROCESO': 0, 'REALIZADO': 0 };
+
+            registrosTubo.forEach(item => {
+                const estNormalizado = estados.includes(item.estado) ? item.estado : 'INGRESADO';
+                conteos[estNormalizado]++;
+
+                const nat = detectarNaturaleza(item);
+                const jsonItem = JSON.stringify(item).replace(/'/g, "&#39;");
+                const claseExtra = nat === 'CARTA'
+                    ? 'es-carta'
+                    : (nat === 'COMPROMISO'
+                        ? 'es-compromiso'
+                        : (item.es_gestion_interna ? 'es-interna' : ''));
+                const badgeTipo = obtenerBadgeNaturalezaHtml(item);
+                const badgeFelic = item.tiene_felicitacion_formal ? '<span class="badge bg-success ms-1">⭐ Felicitación</span>' : '';
+                const badgeOrigen = obtenerBadgeOrigen(item);
+                const badgePuntaje = obtenerBadgePuntaje(item);
+                const descLimpia = limpiarPrefijoDescripcion(item.descripcion);
+                const infoDir = extraerInfoDirigenteTubo(item);
+                const bloqueDirigenteCard = infoDir.esDirigente
+                    ? `<div class="mt-1 mb-1"><span class="badge-dirigente-destacado">🏛️ ${infoDir.cargo} · ${infoDir.organizacion}</span></div>`
+                    : '';
+
+                const imgs = obtenerListaImagenes(item);
+                const textoBtnImg = imgs.length > 1 ? `Ver imágenes (${imgs.length})` : 'Ver imagen';
+                const linkVerImagen = imgs.length > 0
+                    ? `<button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-primary fw-semibold" onclick="verGaleriaRegistro(${item.id_atencion})">${textoBtnImg}</button>`
+                    : '';
+
+                const colEl = document.getElementById(`col-${estNormalizado}`);
+                if (colEl) {
+                    colEl.innerHTML += `
+                        <div class="kanban-card ${claseExtra}" draggable="true" ondragstart="iniciarArrastre(event, ${item.id_atencion})">
+                            <div class="d-flex justify-content-between align-items-start gap-1 mb-1">
+                                <div class="d-flex flex-wrap gap-1 align-items-center">${badgeTipo}${badgeFelic}${badgePuntaje}${badgeOrigen}</div>
+                                <small class="text-muted fw-bold">#${item.id_atencion}</small>
+                            </div>
+                            <div class="fw-bold text-dark mt-1">${infoDir.solicitanteLimpio}</div>
+                            ${bloqueDirigenteCard}
+                            <div class="small text-muted mb-1">RUT/Doc: ${item.rut} · 📞 ${item.telefono_solicitante || 'S/T'}</div>
+                            <div class="small mb-2"><span class="fw-semibold">${item.tipo_atencion}:</span> ${item.sub_atencion}</div>
+                            <p class="small text-secondary mb-2" style="display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">
+                                ${descLimpia || 'Sin observaciones'}
+                            </p>
+                            <div class="d-flex justify-content-between align-items-center border-top pt-1 mt-1">
+                                <small class="text-muted">📍 ${item.delegacion}</small>
+                                <div class="d-flex gap-2 align-items-center">
+                                    ${linkVerImagen}
+                                    <button class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold" style="color:#8B1E28;" onclick='editarRegistro(${jsonItem})'>Editar</button>
+                                    <button class="btn btn-sm btn-link p-0 text-decoration-none text-danger" onclick="eliminarRegistroTubo(${item.id_atencion})">Eliminar</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+
+            estados.forEach(est => {
+                const badgeEl = document.getElementById(`count-${est}`);
+                if (badgeEl) badgeEl.innerText = conteos[est];
+            });
+
+            renderizarTablaPaginada();
+        }
+
+        // --- FUNCIONES DRAG & DROP KANBAN ---
+        function iniciarArrastre(ev, idAtencion) {
+            ev.dataTransfer.setData('text/plain', idAtencion);
+        }
+
+        function permitirSoltar(ev) {
+            ev.preventDefault();
+            ev.currentTarget.classList.add('drag-over');
+        }
+
+        function salirColumna(ev) {
+            ev.currentTarget.classList.remove('drag-over');
+        }
+
+        async function soltarTarjeta(ev, nuevoEstado) {
+            ev.preventDefault();
+            ev.currentTarget.classList.remove('drag-over');
+            const idAtencion = ev.dataTransfer.getData('text/plain');
+            if (!idAtencion) return;
+
+            await cambiarEstadoDirecto(idAtencion, nuevoEstado);
+        }
+
+        async function cambiarEstadoDirecto(idAtencion, nuevoEstado) {
+            const idTrimActual = obtenerIdTrimestreActualUI();
+            const res = await fetch(`/api/atenciones/${idAtencion}/estado`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    estado: nuevoEstado,
+                    id_trimestre: idTrimActual
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                const item = registrosTuboRaw.find(r => String(r.id_atencion) === String(idAtencion));
+                if (item) {
+                    item.estado = nuevoEstado;
+                    if (nuevoEstado === 'REALIZADO' && idTrimActual) {
+                        item.id_trimestre = idTrimActual;
+                    }
+                }
+                aplicarFiltroNaturalezaYRenderizar(paginaTablaTubo);
+            }
+        }
+
+        async function eliminarRegistroTubo(id) {
+            const confirmacion = await Swal.fire({
+                title: `¿Eliminar registro #${id}?`,
+                text: 'Esta acción eliminará el registro permanentemente y no se puede deshacer.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Eliminar',
+                cancelButtonText: 'Cancelar'
+            });
+
+            if (!confirmacion.isConfirmed) return;
+
+            try {
+                const res = await fetch(`/api/atenciones/${id}`, {
+                    method: 'DELETE',
+                    credentials: 'include'
+                });
+                const json = await res.json();
+                if (json.success) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: '¡Eliminado!',
+                        text: 'El registro fue eliminado correctamente.',
+                        timer: 1400,
+                        showConfirmButton: false
+                    });
+                    await cargarTubo(paginaTablaTubo);
+                } else {
+                    Swal.fire('Error', json.message || 'No se pudo eliminar el registro.', 'error');
+                }
+            } catch (e) {
+                Swal.fire('Error', 'No se pudo conectar con el servidor.', 'error');
+            }
+        }
+
+        function toggleTelefonoRequerido() {
+            const esInterna = document.getElementById('regEsInterna').checked;
+            const inputTel = document.getElementById('regTelefono');
+            const lblTel = document.getElementById('lblTelefono');
+            inputTel.required = !esInterna;
+            lblTel.innerText = esInterna ? 'Teléfono Contacto (Opcional interna)' : 'Teléfono Contacto *';
+        }
+
+        function renderizarMiniaturasTubo() {
+            const infoCont = document.getElementById('regImagenActualInfo');
+            if (!infoCont) return;
+            if (!imagenesConservadasTubo.length) {
+                infoCont.innerHTML = '<small class="text-muted">Opcional: puedes seleccionar una o varias imágenes (máx. 10).</small>';
+                return;
+            }
+            infoCont.innerHTML = `
+                <div class="d-flex flex-wrap gap-2">
+                    ${imagenesConservadasTubo.map((url, idx) => `
+                        <div class="thumb-evidencia-box">
+                            <img src="${url}" alt="Evidencia ${idx + 1}">
+                            <button type="button" class="thumb-evidencia-del" title="Quitar esta imagen" onclick="quitarImagenTubo(${idx})">&times;</button>
+                        </div>
+                    `).join('')}
+                </div>
+                <small class="text-muted d-block mt-1">Haz clic en la <strong>×</strong> roja sobre una foto para eliminarla al guardar.</small>
+            `;
+        }
+
+        function quitarImagenTubo(idx) {
+            imagenesConservadasTubo.splice(idx, 1);
+            renderizarMiniaturasTubo();
+        }
+
+        function abrirModalNuevo() {
+            document.getElementById('formTubo').reset();
+            document.getElementById('regId').value = '';
+            document.getElementById('regImagen').value = '';
+            imagenesConservadasTubo = [];
+            renderizarMiniaturasTubo();
+
+            ultimoRutModalConsultado = '';
+            calidadModalSeleccionada = null;
+            const badgeDiv = document.getElementById('badgeCalidadModalTubo');
+            badgeDiv.style.display = 'none';
+            badgeDiv.innerHTML = '';
+
+            if (vistaUrl === 'cartas') {
+                document.getElementById('natCarta').checked = true;
+            } else {
+                document.getElementById('natAtencion').checked = true;
+            }
+
+            const inputFecha = document.getElementById('regFechaGestion');
+            if (inputFecha) inputFecha.value = obtenerFechaHoyISO();
+            document.getElementById('tituloModalTubo').innerText = 'Nuevo Registro Territorial';
+
+            try {
+                const usr = JSON.parse(localStorage.getItem('sgr_user'));
+                if (usr) {
+                    document.getElementById('regResponsable').value = usr.nombre || usr.nombre_usuario;
+                    if (usr.delegacion) {
+                        const selDel = document.getElementById('regDelegacion');
+                        const optMatch = Array.from(selDel.options).find(o => o.value === usr.delegacion || o.value.endsWith(`| ${usr.delegacion}`));
+                        if (optMatch) selDel.value = optMatch.value;
+                    }
+                }
+            } catch (e) {}
+            toggleTelefonoRequerido();
+            modalTuboBS.show();
+        }
+
+        function editarRegistro(item) {
+            ultimoRutModalConsultado = item.rut || '';
+            calidadModalSeleccionada = null;
+            const badgeDiv = document.getElementById('badgeCalidadModalTubo');
+            badgeDiv.style.display = 'none';
+            badgeDiv.innerHTML = '';
+
+            document.getElementById('regId').value = item.id_atencion;
+            document.getElementById('regImagen').value = '';
+            imagenesConservadasTubo = [...obtenerListaImagenes(item)];
+            renderizarMiniaturasTubo();
+
+            const nat = detectarNaturaleza(item);
+            if (nat === 'CARTA') {
+                document.getElementById('natCarta').checked = true;
+            } else if (nat === 'COMPROMISO') {
+                document.getElementById('natCompromiso').checked = true;
+            } else {
+                document.getElementById('natAtencion').checked = true;
+            }
+
+            document.getElementById('regEsInterna').checked = Boolean(item.es_gestion_interna);
+            document.getElementById('regFelicitacion').checked = Boolean(item.tiene_felicitacion_formal);
+            document.getElementById('regRut').value = item.rut;
+            document.getElementById('regSolicitante').value = item.solicitante;
+            document.getElementById('regTelefono').value = item.telefono_solicitante || '';
+
+            const inputFecha = document.getElementById('regFechaGestion');
+            if (inputFecha && item.fecha_gestion) {
+                inputFecha.value = String(item.fecha_gestion).slice(0, 10);
+            }
+
+            const selDel = document.getElementById('regDelegacion');
+            const optMatch = Array.from(selDel.options).find(o => o.value === item.delegacion || o.value.endsWith(`| ${item.delegacion}`));
+            if (optMatch) selDel.value = optMatch.value;
+
+            document.getElementById('regResponsable').value = item.usuario_responsable;
+            document.getElementById('regTipo').value = item.tipo_atencion;
+            filtrarSubAtencionesModal();
+            document.getElementById('regSub').value = item.sub_atencion;
+            document.getElementById('regEstado').value = item.estado || 'INGRESADO';
+            document.getElementById('regDescripcion').value = limpiarPrefijoDescripcion(item.descripcion);
+
+            document.getElementById('tituloModalTubo').innerText = `Editar Registro #${item.id_atencion}`;
+            toggleTelefonoRequerido();
+            modalTuboBS.show();
+        }
+
+        async function guardarRegistroTubo(ev) {
+            ev.preventDefault();
+            const id = document.getElementById('regId').value;
+            const idTrimActual = obtenerIdTrimestreActualUI();
+            const inputFecha = document.getElementById('regFechaGestion');
+
+            const natSeleccionada = document.querySelector('input[name="regNaturaleza"]:checked')?.value || 'ATENCION';
+            const esCartaOCompromiso = natSeleccionada === 'CARTA' || natSeleccionada === 'COMPROMISO';
+
+            const solBase = document.getElementById('regSolicitante').value.trim();
+            const descBase = limpiarPrefijoDescripcion(document.getElementById('regDescripcion').value);
+
+            let solicitanteFinal = solBase;
+            let descripcionFinal = descBase;
+
+            if (calidadModalSeleccionada && calidadModalSeleccionada.tipo === 'DIRIGENTE') {
+                if (!solBase.includes(calidadModalSeleccionada.cargo)) {
+                    solicitanteFinal = `${solBase} (${calidadModalSeleccionada.cargo} - ${calidadModalSeleccionada.organizacion})`;
+                }
+                descripcionFinal = `[En calidad de ${calidadModalSeleccionada.cargo} de ${calidadModalSeleccionada.organizacion}] ${descripcionFinal}`;
+            } else if (calidadModalSeleccionada && calidadModalSeleccionada.tipo === 'NATURAL') {
+                descripcionFinal = `[Como Persona Natural] ${descripcionFinal}`;
+            }
+
+            if (natSeleccionada === 'CARTA') {
+                descripcionFinal = `[Carta Formal] ${descripcionFinal}`;
+            } else if (natSeleccionada === 'COMPROMISO') {
+                descripcionFinal = `[Compromiso Territorial] ${descripcionFinal}`;
+            }
+
+            const formData = new FormData();
+            formData.append('rut', document.getElementById('regRut').value.trim());
+            formData.append('solicitante', solicitanteFinal);
+            formData.append('telefono_solicitante', document.getElementById('regTelefono').value.trim());
+            formData.append('delegacion', document.getElementById('regDelegacion').value);
+            formData.append('usuario_responsable', document.getElementById('regResponsable').value.trim());
+            formData.append('tipo_atencion', document.getElementById('regTipo').value);
+            formData.append('sub_atencion', document.getElementById('regSub').value);
+            formData.append('fecha_gestion', inputFecha && inputFecha.value ? inputFecha.value : obtenerFechaHoyISO());
+            formData.append('estado', document.getElementById('regEstado').value);
+            formData.append('descripcion', descripcionFinal);
+            formData.append('es_carta_compromiso', esCartaOCompromiso ? '1' : '0');
+            formData.append('es_gestion_interna', document.getElementById('regEsInterna').checked ? '1' : '0');
+            formData.append('tiene_felicitacion_formal', document.getElementById('regFelicitacion').checked ? '1' : '0');
+            if (idTrimActual) {
+                formData.append('id_trimestre', String(idTrimActual));
+            }
+            if (id) {
+                formData.append('imagenes_mantener', JSON.stringify(imagenesConservadasTubo));
+            }
+
+            const archivosImagen = Array.from(document.getElementById('regImagen').files || []);
+            archivosImagen.forEach(file => {
+                formData.append('imagen_evidencia', file);
+            });
+
+            const url = id ? `/api/atenciones/${id}` : '/api/atenciones';
+            const method = id ? 'PUT' : 'POST';
+
+            const res = await fetch(url, {
+                method,
+                credentials: 'include',
+                body: formData
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                modalTuboBS.hide();
+                const sinPuntaje = Number(data.puntua_semaforo) === 0;
+                Swal.fire({
+                    icon: sinPuntaje ? 'info' : 'success',
+                    title: sinPuntaje ? 'Guardado como respaldo' : 'Guardado',
+                    text: data.message,
+                    timer: sinPuntaje ? 3500 : 1400,
+                    showConfirmButton: sinPuntaje
+                });
+                await cargarTubo(paginaTablaTubo);
+            } else {
+                Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'No se pudo guardar el registro.' });
+            }
+        }
+    </script>
+</body>
+</html>

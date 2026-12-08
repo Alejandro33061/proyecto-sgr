@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mantenedor Roles - Muni La Serena</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <link href="style.css" rel="stylesheet">
+    <style>
+        .pagination .page-item.active .page-link {
+            background-color: #8B1E28;
+            border-color: #8B1E28;
+            color: #ffffff;
+        }
+        .pagination .page-link {
+            color: #0d6efd;
+        }
+    </style>
+</head>
+<body class="min-vh-100" style="background-color: #f4f6f9;">
+
+    <!-- NAVBAR CENTRALIZADO -->
+    <div id="navbar-container"></div>
+
+    <div class="container mt-4 mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h3 style="color: #8B1E28;" class="m-0 fw-bold">Roles y Descriptores de Cargo</h3>
+                <p class="text-muted m-0">Catálogo cerrado de los 7 cargos oficiales de 1ª línea (Descriptor de Funciones 2026).</p>
+            </div>
+        </div>
+
+        <div class="card p-3 shadow-sm border-0">
+            <!-- Barra de Herramientas -->
+            <div class="row g-2 align-items-center mb-3">
+                <div class="col-md-6">
+                    <input type="text" id="busquedaRol" class="form-control" placeholder="Buscar por cargo, código, función o alcance..." oninput="filtrarRoles(1)">
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-outline-success w-100" onclick="exportarExcelRoles()">
+                        Exportar Excel
+                    </button>
+                </div>
+                <div class="col-md-3 text-end">
+                    <button class="btn text-white w-100" style="background-color: #8B1E28;" onclick="modalNuevoRol()">
+                        + Asignar Cargo Oficial
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabla de Roles -->
+            <div class="table-responsive">
+                <table class="table table-hover align-middle border">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Código</th>
+                            <th>Cargo Oficial (Descriptor 2026)</th>
+                            <th>Descripción Oficial</th>
+                            <th>Alcance</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyRoles">
+                        <tr><td colspan="5" class="text-center">Cargando roles desde MySQL...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- PIE DE PAGINACIÓN -->
+            <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
+                <div class="text-muted small fw-bold" id="infoPaginacionRoles">
+                    Mostrando 0 a 0 de 0 registros
+                </div>
+                <nav aria-label="Navegación de páginas">
+                    <ul class="pagination pagination-sm m-0" id="paginadorRoles">
+                    </ul>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="navbar.js"></script>
+    <script>
+        const API = window.location.protocol.startsWith('http') 
+            ? `${window.location.origin}/api` 
+            : 'http://localhost:3000/api';
+
+        let listaRoles = [];
+        let paginaActual = 1;
+        const limitePorPagina = 5;
+
+        // Catálogo estricto de los 7 cargos del Descriptor de Funciones 2026 (Muni La Serena)
+        const CATALOGO_ROLES_OFICIALES = [
+            {
+                codigo: 'ROL01',
+                nombre: 'Delegado',
+                descripcion: 'Representante directo de la alcaldía en el territorio; puente entre el municipio y la comunidad, asesoría a dirigentes y gestión de soluciones locales.',
+                alcance: 'Delegación Asignada',
+                funciones: [
+                    'Representar directamente a la máxima autoridad comunal en su territorio.',
+                    'Informar situaciones territoriales para adoptar medidas preventivas.',
+                    'Visitar periódicamente Juntas de Vecinos y Organizaciones Comunitarias.',
+                    'Delegar trabajos solicitados por la comunidad a su equipo y supervisar su cumplimiento.',
+                    'Generar mesas de trabajo con estamentos públicos y privados.'
+                ]
+            },
+            {
+                codigo: 'ROL02',
+                nombre: 'Gestor Social',
+                descripcion: 'Atención de casos vulnerables, diagnóstico, visitas en terreno, acciones comunitarias y coordinación con programas sociales municipales.',
+                alcance: 'Delegación Asignada',
+                funciones: [
+                    'Atención de casos: recepción, evaluación, diagnóstico, intervención, seguimiento y visitas en terreno.',
+                    'Acciones comunitarias: diagnóstico comunitario, ejecución de programas y articulación social.',
+                    'Coordinación con otros servicios municipales y elaboración de informes y estadísticas.'
+                ]
+            },
+            {
+                codigo: 'ROL03',
+                nombre: 'Apoyo Administrativo',
+                descripcion: 'Gestión documental, agenda del delegado, transporte, auxiliares/aseo, atención de público, registro en matriz SGR e inventario trimestral.',
+                alcance: 'Delegación Asignada',
+                funciones: [
+                    'Llevar la agenda del delegado, coordinar eventos, transporte y personal auxiliar/aseo.',
+                    'Dar atención de público, derivar a áreas correspondientes y registrar atenciones en matriz SGR.',
+                    'Generar inventario trimestral, entrega de materiales e informes mensuales del personal administrativo.',
+                    'Retroalimentar solicitudes ingresadas por correo alias, oficina de partes y cartas.'
+                ]
+            },
+            {
+                codigo: 'ROL04',
+                nombre: 'Organizaciones Comunitarias',
+                descripcion: 'Encargado del Registro OROC, formación y vigencia de JJ.VV. y agrupaciones (Leyes 19.418 y 20.500), convocatorias y levantamiento territorial.',
+                alcance: 'Delegación Asignada',
+                funciones: [
+                    'Responsable del Registro de Organizaciones (OROC) bajo Leyes 19.418 y 20.500.',
+                    'Creación, asesoría, capacitación y actualización de vigencia o cierre de OOCC.',
+                    'Levantamiento de necesidades en terreno junto a dirigentes y convocatorias municipales.',
+                    'Articulación entre Organizaciones Comunitarias y áreas municipales.'
+                ]
+            },
+            {
+                codigo: 'ROL05',
+                nombre: 'Gestor de Compras y Proyectos',
+                descripcion: 'Tramitación de adquisiciones de bienes y servicios, Plan Anual de Compras, revisión de bases técnicas y propuesta de Comisión Evaluadora / ITC.',
+                alcance: 'Delegación Asignada',
+                funciones: [
+                    'Recopilar y confeccionar la Planificación Operativa Anual (POA) de la unidad.',
+                    'Control de gestión del Plan Anual de Compras y elaboración de solicitudes/oficios de contratación.',
+                    'Revisar pliegos de condiciones, marco de referencia y especificaciones técnicas.',
+                    'Incorporar propuesta de Comisión Evaluadora e Inspector Técnico de Contrato (ITC).'
+                ]
+            },
+            {
+                codigo: 'ROL06',
+                nombre: 'Gestión y Planificación',
+                descripcion: 'Control de indicadores clave (matriz SGR), diagnóstico sectorial, coordinación interna de tareas, respuesta a Gabinete y reunión semanal.',
+                alcance: 'Delegación Asignada',
+                funciones: [
+                    'Monitorear rendimiento mediante indicadores clave y velar por el correcto llenado de la matriz SGR.',
+                    'Generar análisis al delegado sobre fortalezas, debilidades y proyección de resultados.',
+                    'Coordinar internamente al personal derivando tareas diarias y gestionando la reunión semanal.',
+                    'Dar respuesta rápida a requerimientos derivados desde Gabinete y departamentos municipales.'
+                ]
+            },
+            {
+                codigo: 'ROL07',
+                nombre: 'Coordinador de Servicios Comunitarios',
+                descripcion: 'Operativos de aseo, ornato, medio ambiente, recuperación de BNUP, supervisión de cuadrillas de empleabilidad/emergencia y denuncias ciudadanas.',
+                alcance: 'Delegación Asignada',
+                funciones: [
+                    'Enlace permanente con JJ.VV., clubes deportivos y agrupaciones para operativos de limpieza y BNUP.',
+                    'Atención presencial y en terreno para análisis técnico de obras de mejoramiento (caminos, desmalezado).',
+                    'Responsable operativo y administrativo de cuadrillas de empleabilidad y cuadrilla de emergencia.',
+                    'Coordinar con Aseo y Ornato, Operaciones y maquinarias; seguimiento de denuncias de espacios públicos.'
+                ]
+            }
+        ];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            cargarRolesBD(1);
+        });
+
+        function extraerNumeroCodigoRol(item) {
+            if (item && item.codigo && item.codigo !== 'ROL00') {
+                const match = item.codigo.match(/\d+/);
+                if (match) return parseInt(match[0], 10);
+            }
+            return Number(item ? item.id_rol : 0) || 0;
+        }
+
+        async function cargarRolesBD(pagina = 1) {
+            try {
+                const response = await fetch(`${API}/roles?t=${Date.now()}`, { credentials: 'include' });
+                const json = await response.json();
+                
+                if (json.success) {
+                    listaRoles = json.datos.sort((a, b) => extraerNumeroCodigoRol(a) - extraerNumeroCodigoRol(b));
+                    filtrarRoles(pagina);
+                }
+            } catch (error) { 
+                console.error("Error al cargar roles:", error); 
+            }
+        }
+
+        function filtrarRoles(pagina = 1) {
+            paginaActual = pagina;
+            const textoBusqueda = document.getElementById('busquedaRol').value.trim().toLowerCase();
+
+            let rolesFiltrados = listaRoles;
+            if (textoBusqueda !== '') {
+                rolesFiltrados = rolesFiltrados.filter(r => {
+                    const cod = r.codigo && r.codigo !== 'ROL00' ? r.codigo : `ROL${String(extraerNumeroCodigoRol(r)).padStart(2, '0')}`;
+                    return cod.toLowerCase().includes(textoBusqueda) ||
+                        r.nombre.toLowerCase().includes(textoBusqueda) || 
+                        (r.descripcion && r.descripcion.toLowerCase().includes(textoBusqueda)) ||
+                        (r.alcance && r.alcance.toLowerCase().includes(textoBusqueda));
+                });
+            }
+
+            const totalRegistros = rolesFiltrados.length;
+            const totalPaginas = Math.ceil(totalRegistros / limitePorPagina) || 1;
+            if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+            
+            const inicio = (paginaActual - 1) * limitePorPagina;
+            const fin = inicio + limitePorPagina;
+            const rolesPagina = rolesFiltrados.slice(inicio, fin);
+
+            renderTablaRoles(rolesPagina);
+            renderizarPaginador(totalRegistros, totalPaginas, totalRegistros > 0 ? inicio + 1 : 0, Math.min(fin, totalRegistros));
+        }
+
+        function verFuncionesCargo(nombreRol) {
+            const oficial = CATALOGO_ROLES_OFICIALES.find(c => c.nombre === nombreRol);
+            const r = listaRoles.find(item => item.nombre === nombreRol);
+            const desc = oficial ? oficial.descripcion : (r ? r.descripcion : '');
+
+            let htmlLista = '';
+            if (oficial && oficial.funciones.length > 0) {
+                htmlLista = `<ul class="text-start small mb-0 ps-3">` + 
+                    oficial.funciones.map(f => `<li class="mb-1">${f}</li>`).join('') + 
+                    `</ul>`;
+            } else {
+                htmlLista = `<p class="text-start small text-muted mb-0">${desc || 'Sin funciones detalladas.'}</p>`;
+            }
+
+            Swal.fire({
+                title: `📋 ${nombreRol}`,
+                html: `
+                    <div class="text-start">
+                        <div class="alert alert-light border small mb-2">${desc}</div>
+                        <div class="fw-bold small mb-2" style="color: #8B1E28;">Responsabilidades Principales (Descriptor 2026):</div>
+                        ${htmlLista}
+                    </div>
+                `,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Cerrar'
+            });
+        }
+
+        function renderTablaRoles(datos) {
+            const tbody = document.getElementById('tbodyRoles');
+            tbody.innerHTML = '';
+
+            if (!datos || datos.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No hay roles registrados.</td></tr>';
+                return;
+            }
+
+            datos.forEach(r => {
+                const idReal = Number(r.id_rol);
+                const codigoFormateado = (r.codigo && r.codigo !== 'ROL00') ? r.codigo : `ROL${String(extraerNumeroCodigoRol(r)).padStart(2, '0')}`;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><strong>${codigoFormateado}</strong></td>
+                    <td class="fw-bold">${r.nombre}</td>
+                    <td class="small">${r.descripcion || 'Sin descripción'}</td>
+                    <td><span class="badge bg-secondary">${r.alcance || 'Delegación Asignada'}</span></td>
+                    <td class="text-end text-nowrap">
+                        <button class="btn btn-sm btn-outline-info me-1" onclick="verFuncionesCargo('${r.nombre.replace(/'/g, "\\'")}')">📋 Funciones</button>
+                        <button class="btn btn-sm btn-outline-warning me-1" onclick="modalEditarRol(${idReal})">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="eliminarRol(${idReal})">Eliminar</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderizarPaginador(totalRegistros, totalPaginas, desde, hasta) {
+            const infoText = document.getElementById('infoPaginacionRoles');
+            const ulPaginador = document.getElementById('paginadorRoles');
+
+            if (totalRegistros === 0) {
+                infoText.textContent = 'Mostrando 0 a 0 de 0 registros';
+                ulPaginador.innerHTML = '';
+                return;
+            } else {
+                infoText.textContent = `Mostrando ${desde} a ${hasta} de ${totalRegistros} registros`;
+            }
+
+            ulPaginador.innerHTML = '';
+
+            ulPaginador.innerHTML += `
+                <li class="page-item ${paginaActual === 1 ? 'disabled' : ''}">
+                    <button class="page-link" onclick="filtrarRoles(${paginaActual - 1})">Anterior</button>
+                </li>
+            `;
+
+            for (let i = 1; i <= totalPaginas; i++) {
+                ulPaginador.innerHTML += `
+                    <li class="page-item ${i === paginaActual ? 'active' : ''}">
+                        <button class="page-link" onclick="filtrarRoles(${i})">${i}</button>
+                    </li>
+                `;
+            }
+
+            ulPaginador.innerHTML += `
+                <li class="page-item ${paginaActual === totalPaginas ? 'disabled' : ''}">
+                    <button class="page-link" onclick="filtrarRoles(${paginaActual + 1})">Siguiente</button>
+                </li>
+            `;
+        }
+
+        function construirOpcionesSelectRoles(nombreSeleccionado = '', permitirExistentes = false) {
+            const nombresRegistrados = listaRoles.map(r => r.nombre.toLowerCase());
+            return CATALOGO_ROLES_OFICIALES.map(cargo => {
+                const yaExiste = nombresRegistrados.includes(cargo.nombre.toLowerCase());
+                const disabledAttr = (!permitirExistentes && yaExiste) ? 'disabled' : '';
+                const selectedAttr = cargo.nombre === nombreSeleccionado ? 'selected' : '';
+                const etiquetaExtra = (!permitirExistentes && yaExiste) ? ' (Ya registrado)' : '';
+                return `<option value="${cargo.nombre}" ${selectedAttr} ${disabledAttr}>${cargo.codigo} - ${cargo.nombre}${etiquetaExtra}</option>`;
+            }).join('');
+        }
+
+        function modalNuevoRol() {
+            const disponibles = CATALOGO_ROLES_OFICIALES.filter(
+                c => !listaRoles.some(r => r.nombre.toLowerCase() === c.nombre.toLowerCase())
+            );
+
+            if (disponibles.length === 0) {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'Catálogo Oficial Completo',
+                    text: 'Los 7 cargos oficiales del Descriptor de Funciones 2026 ya se encuentran registrados en el sistema.',
+                    confirmButtonColor: '#8B1E28'
+                });
+                return;
+            }
+
+            const primeroDisponible = disponibles[0];
+
+            Swal.fire({
+                title: 'Habilitar Cargo Oficial (Descriptor 2026)',
+                html: `
+                    <div class="text-start" style="font-size: 0.9rem;">
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Código Oficial</label>
+                            <input id="sw-rol-codigo" class="form-control bg-light" value="${primeroDisponible.codigo}" readonly>
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Seleccionar Cargo Oficial *</label>
+                            <select id="sw-rol-nombre" class="form-select">
+                                ${construirOpcionesSelectRoles(primeroDisponible.nombre, false)}
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Descripción Oficial</label>
+                            <textarea id="sw-rol-desc" class="form-control" rows="3">${primeroDisponible.descripcion}</textarea>
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Alcance Territorial</label>
+                            <select id="sw-rol-alcance" class="form-select">
+                                <option value="Delegación Asignada" selected>Delegación Asignada</option>
+                                <option value="Comunal Completa">Comunal Completa</option>
+                            </select>
+                        </div>
+                    </div>
+                `,
+                didOpen: () => {
+                    const selectCargo = document.getElementById('sw-rol-nombre');
+                    selectCargo.addEventListener('change', () => {
+                        const encontrado = CATALOGO_ROLES_OFICIALES.find(c => c.nombre === selectCargo.value);
+                        if (encontrado) {
+                            document.getElementById('sw-rol-codigo').value = encontrado.codigo;
+                            document.getElementById('sw-rol-desc').value = encontrado.descripcion;
+                        }
+                    });
+                },
+                showCancelButton: true,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Guardar Cargo',
+                cancelButtonText: 'Cancelar',
+                preConfirm: () => {
+                    const nombre = document.getElementById('sw-rol-nombre').value;
+                    const codigoVal = document.getElementById('sw-rol-codigo').value.trim();
+                    if (!nombre) {
+                        Swal.showValidationMessage('Selecciona un cargo oficial de la lista.');
+                        return false;
+                    }
+                    return {
+                        codigo: codigoVal,
+                        nombre: nombre,
+                        descripcion: document.getElementById('sw-rol-desc').value.trim(),
+                        permisos: 'Lectura/Escritura',
+                        alcance: document.getElementById('sw-rol-alcance').value
+                    };
+                }
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const response = await fetch(`${API}/roles`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'include',
+                            body: JSON.stringify(result.value)
+                        });
+                        const json = await response.json();
+                        if (json.success) {
+                            Swal.fire('¡Guardado!', 'Cargo oficial habilitado con éxito.', 'success');
+                            cargarRolesBD(paginaActual);
+                        } else {
+                            Swal.fire('Error', json.message, 'error');
+                        }
+                    } catch (e) {
+                        Swal.fire('Error', 'No se pudo registrar el cargo.', 'error');
+                    }
+                }
+            });
+        }
+
+        function modalEditarRol(id) {
+            const idBuscado = Number(id);
+            const r = listaRoles.find(item => Number(item.id_rol) === idBuscado);
+            if (!r) return;
+
+            const numCodigo = extraerNumeroCodigoRol(r);
+            const codigoActual = (r.codigo && r.codigo !== 'ROL00') ? r.codigo : `ROL${String(numCodigo).padStart(2, '0')}`;
+
+            Swal.fire({
+                title: `Editar Cargo (${codigoActual})`,
+                html: `
+                    <div class="text-start" style="font-size: 0.9rem;">
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Código Oficial</label>
+                            <input id="sw-edit-rol-codigo" class="form-control bg-light" value="${codigoActual}" readonly>
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Cargo Oficial (Descriptor 2026) *</label>
+                            <select id="sw-edit-rol-nombre" class="form-select">
+                                ${construirOpcionesSelectRoles(r.nombre, true)}
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Descripción Oficial</label>
+                            <textarea id="sw-edit-rol-desc" class="form-control" rows="3">${r.descripcion || ''}</textarea>
+                        </div>
+                        <div class="mb-2">
+                            <label class="fw-bold mb-1">Alcance Territorial</label>
+                            <select id="sw-edit-rol-alcance" class="form-select">
+                                <option value="Delegación Asignada" ${r.alcance !== 'Comunal Completa' ? 'selected' : ''}>Delegación Asignada</option>
+                                <option value="Comunal Completa" ${r.alcance === 'Comunal Completa' ? 'selected' : ''}>Comunal Completa</option>
+                            </select>
+                        </div>
+                    </div>
+                `,
+                didOpen: () => {
+                    const selectCargo = document.getElementById('sw-edit-rol-nombre');
+                    selectCargo.addEventListener('change', () => {
+                        const encontrado = CATALOGO_ROLES_OFICIALES.find(c => c.nombre === selectCargo.value);
+                        if (encontrado) {
+                            document.getElementById('sw-edit-rol-codigo').value = encontrado.codigo;
+                            document.getElementById('sw-edit-rol-desc').value = encontrado.descripcion;
+                        }
+                    });
+                },
+                showCancelButton: true,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Actualizar',
+                cancelButtonText: 'Cancelar',
+                preConfirm: () => {
+                    const nombre = document.getElementById('sw-edit-rol-nombre').value;
+                    if (!nombre) {
+                        Swal.showValidationMessage('Selecciona un cargo oficial.');
+                        return false;
+                    }
+                    return {
+                        codigo: document.getElementById('sw-edit-rol-codigo').value.trim(),
+                        nombre: nombre,
+                        descripcion: document.getElementById('sw-edit-rol-desc').value.trim(),
+                        permisos: r.permisos || 'Lectura/Escritura',
+                        alcance: document.getElementById('sw-edit-rol-alcance').value
+                    };
+                }
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const response = await fetch(`${API}/roles/${idBuscado}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'include',
+                            body: JSON.stringify(result.value)
+                        });
+                        const json = await response.json();
+                        if (json.success) {
+                            Swal.fire('¡Actualizado!', 'Cargo modificado en MySQL.', 'success');
+                            cargarRolesBD(paginaActual);
+                        } else {
+                            Swal.fire('Error', json.message, 'error');
+                        }
+                    } catch (e) {
+                        Swal.fire('Error', 'No se pudo actualizar el cargo.', 'error');
+                    }
+                }
+            });
+        }
+
+        async function eliminarRol(id) {
+            Swal.fire({
+                title: '¿Eliminar Cargo?',
+                text: 'Se quitará de la lista activa (puedes volver a habilitarlo desde "+ Asignar Cargo Oficial").',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                confirmButtonText: 'Eliminar',
+                cancelButtonText: 'Cancelar'
+            }).then(async (res) => {
+                if (res.isConfirmed) {
+                    await fetch(`${API}/roles/${id}`, { method: 'DELETE', credentials: 'include' });
+                    cargarRolesBD(paginaActual);
+                }
+            });
+        }
+
+        function exportarExcelRoles() {
+            let csv = 'ID,Codigo,Cargo,Descripcion,Alcance\n';
+            listaRoles.forEach(r => {
+                const numCodigo = extraerNumeroCodigoRol(r);
+                const cod = (r.codigo && r.codigo !== 'ROL00') ? r.codigo : `ROL${String(numCodigo).padStart(2, '0')}`;
+                csv += `"${r.id_rol}","${cod}","${r.nombre}","${r.descripcion || ''}","${r.alcance || ''}"\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Roles_Oficiales_2026.csv';
+            a.click();
+        }
+    </script>
+</body>
+</html>

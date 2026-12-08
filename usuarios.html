@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Usuarios del Sistema - Muni La Serena</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <link href="style.css" rel="stylesheet">
+    <style>
+        .pagination .page-item.active .page-link {
+            background-color: #8B1E28;
+            border-color: #8B1E28;
+            color: #ffffff;
+        }
+        .pagination .page-link {
+            color: #0d6efd;
+        }
+    </style>
+</head>
+<body class="min-vh-100" style="background-color: #f4f6f9;">
+
+    <!-- NAVBAR CENTRALIZADO -->
+    <div id="navbar-container"></div>
+
+    <div class="container mt-4 mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h3 style="color: #8B1E28;" class="m-0 fw-bold">Usuarios del Sistema</h3>
+                <p class="text-muted m-0">Gestión de funcionarios, cargos oficiales (Descriptor 2026) y asignación de delegación territorial.</p>
+            </div>
+        </div>
+
+        <div class="card p-3 shadow-sm border-0">
+            <div class="row g-2 align-items-center mb-3">
+                <div class="col-md-5">
+                    <input type="text" id="busquedaUsuario" class="form-control" placeholder="Buscar por nombre, RUT, correo o cargo..." oninput="cargarUsuariosBD(1)">
+                </div>
+                <div class="col-md-3">
+                    <select id="filtroEstadoUsuario" class="form-select" onchange="cargarUsuariosBD(1)">
+                        <option value="">Todos los estados</option>
+                        <option value="ACTIVO">ACTIVO</option>
+                        <option value="INACTIVO">INACTIVO</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-outline-success w-100" onclick="exportarExcelUsuarios()">
+                        Exportar Excel
+                    </button>
+                </div>
+                <div class="col-md-2 text-end">
+                    <button class="btn text-white w-100" style="background-color: #8B1E28;" onclick="modalNuevoUsuario()">
+                        + Nuevo registro
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle border">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Funcionario / RUT</th>
+                            <th>Correo</th>
+                            <th>Cargo / Rol Oficial</th>
+                            <th>Delegación Única</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyUsuarios">
+                        <tr><td colspan="6" class="text-center">Cargando usuarios...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- PIE DE PAGINACIÓN -->
+            <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
+                <div class="text-muted small fw-bold" id="infoPaginacionUsuarios">
+                    Mostrando 0 a 0 de 0 registros
+                </div>
+                <nav aria-label="Navegación de páginas">
+                    <ul class="pagination pagination-sm m-0" id="paginadorUsuarios">
+                    </ul>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="navbar.js"></script>
+    <script>
+        const API = window.location.protocol.startsWith('http') 
+            ? `${window.location.origin}/api` 
+            : 'http://localhost:3000/api';
+
+        const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+        const ROLES_RESPALDO_2026 = [
+            'Delegado',
+            'Gestor Social',
+            'Apoyo Administrativo',
+            'Organizaciones Comunitarias',
+            'Gestor de Compras y Proyectos',
+            'Gestión y Planificación',
+            'Coordinador de Servicios Comunitarios'
+        ];
+
+        let listaUsuarios = [];
+        let listaDelegacionesDisp = [];
+        let listaRolesOficiales = [];
+        let paginaActual = 1;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await Promise.all([
+                cargarDelegacionesCatalogo(),
+                cargarRolesCatalogo()
+            ]);
+            cargarUsuariosBD(1);
+        });
+
+        async function cargarDelegacionesCatalogo() {
+            try {
+                const res = await fetch(`${API}/delegaciones?limit=100`, { credentials: 'include' });
+                const json = await res.json();
+                if (json.success) {
+                    listaDelegacionesDisp = json.datos;
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        async function cargarRolesCatalogo() {
+            try {
+                const res = await fetch(`${API}/roles?t=${Date.now()}`, { credentials: 'include' });
+                const json = await res.json();
+                if (json.success && Array.isArray(json.datos)) {
+                    // Excluir ROL00 (Administrador de sistema) para mostrar solo los 7 cargos oficiales del Descriptor 2026
+                    const filtrados = json.datos
+                        .filter(r => r.codigo !== 'ROL00' && r.nombre !== 'Administrador')
+                        .sort((a, b) => (a.codigo || '').localeCompare(b.codigo || ''));
+                    listaRolesOficiales = filtrados.length > 0 ? filtrados.map(r => r.nombre) : ROLES_RESPALDO_2026;
+                } else {
+                    listaRolesOficiales = ROLES_RESPALDO_2026;
+                }
+            } catch (e) {
+                listaRolesOficiales = ROLES_RESPALDO_2026;
+            }
+        }
+
+        function construirOpcionesRoles(rolActual = '') {
+            const base = [...listaRolesOficiales];
+            // Si el usuario editado tiene 'Administrador' u otro histórico, conservarlo visible para no perder su rol
+            if (rolActual && !base.includes(rolActual)) {
+                base.unshift(rolActual);
+            }
+            return base.map(r => `<option value="${r}" ${r === rolActual ? 'selected' : ''}>${r}</option>`).join('');
+        }
+
+        async function cargarUsuariosBD(pagina = 1) {
+            paginaActual = pagina;
+            const search = document.getElementById('busquedaUsuario').value.trim();
+            const estado = document.getElementById('filtroEstadoUsuario').value;
+
+            try {
+                const response = await fetch(`${API}/usuarios?page=${pagina}&limit=5&search=${encodeURIComponent(search)}&estado=${encodeURIComponent(estado)}`, { credentials: 'include' });
+                const json = await response.json();
+                if (json.success) {
+                    listaUsuarios = json.usuarios;
+                    renderTablaUsuarios(listaUsuarios);
+                    renderizarPaginador(json.paginacion);
+                }
+            } catch (error) { console.error(error); }
+        }
+
+        function renderTablaUsuarios(datos) {
+            const tbody = document.getElementById('tbodyUsuarios');
+            tbody.innerHTML = '';
+
+            if (!datos || datos.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No hay usuarios registrados.</td></tr>';
+                return;
+            }
+
+            datos.forEach(u => {
+                const tr = document.createElement('tr');
+                const badgeClave = u.requiere_cambio_clave === 1 ? '<span class="badge bg-warning text-dark ms-1">Clave Provisoria</span>' : '';
+                const rutTexto = u.rut && u.rut !== '12345678-9' ? ` · RUT/Doc: ${u.rut}` : '';
+                tr.innerHTML = `
+                    <td>
+                        <strong>${u.nombre}</strong> ${badgeClave}
+                        <br><small class="text-muted">@${u.nombre_usuario}${rutTexto}</small>
+                    </td>
+                    <td>${u.correo}</td>
+                    <td><span class="badge bg-primary">${u.rol}</span></td>
+                    <td><span class="badge bg-light border text-dark">${u.delegacion || 'Sector Centro'}</span></td>
+                    <td><span class="badge ${u.estado === 'ACTIVO' ? 'bg-success' : 'bg-secondary'}">${u.estado || 'ACTIVO'}</span></td>
+                    <td class="text-end text-nowrap">
+                        <button class="btn btn-sm btn-outline-warning me-1" onclick="modalEditarUsuario(${u.id_usuario})">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="eliminarUsuario(${u.id_usuario})">Eliminar</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderizarPaginador(paginacion) {
+            const infoText = document.getElementById('infoPaginacionUsuarios');
+            const ulPaginador = document.getElementById('paginadorUsuarios');
+
+            if (!paginacion || paginacion.totalRegistros === 0) {
+                infoText.textContent = 'Mostrando 0 a 0 de 0 registros';
+                ulPaginador.innerHTML = '';
+                return;
+            }
+
+            const desde = (paginacion.paginaActual - 1) * paginacion.limite + 1;
+            const hasta = Math.min(paginacion.paginaActual * paginacion.limite, paginacion.totalRegistros);
+            infoText.textContent = `Mostrando ${desde} a ${hasta} de ${paginacion.totalRegistros} registros`;
+
+            ulPaginador.innerHTML = '';
+
+            ulPaginador.innerHTML += `
+                <li class="page-item ${paginacion.paginaActual === 1 ? 'disabled' : ''}">
+                    <button class="page-link" onclick="cargarUsuariosBD(${paginacion.paginaActual - 1})">Anterior</button>
+                </li>
+            `;
+
+            for (let i = 1; i <= paginacion.totalPaginas; i++) {
+                ulPaginador.innerHTML += `
+                    <li class="page-item ${i === paginacion.paginaActual ? 'active' : ''}">
+                        <button class="page-link" onclick="cargarUsuariosBD(${i})">${i}</button>
+                    </li>
+                `;
+            }
+
+            ulPaginador.innerHTML += `
+                <li class="page-item ${paginacion.paginaActual === paginacion.totalPaginas ? 'disabled' : ''}">
+                    <button class="page-link" onclick="cargarUsuariosBD(${paginacion.paginaActual + 1})">Siguiente</button>
+                </li>
+            `;
+        }
+
+        function modalNuevoUsuario() {
+            let opcionesDel = `<option value="Todas (Comunal)">Todas (Comunal)</option>`;
+            listaDelegacionesDisp.forEach(d => {
+                opcionesDel += `<option value="${d.nombre}">${d.nombre}</option>`;
+            });
+
+            Swal.fire({
+                title: 'Nuevo Funcionario / Usuario',
+                html: `
+                    <div class="text-start" style="font-size: 0.9rem;">
+                        <div class="row mb-2">
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Nombre Completo *</label>
+                                <input id="sw-usr-nombre" class="form-control" placeholder="Ej: Ana Pérez">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">RUT / Documento *</label>
+                                <input id="sw-usr-rut" class="form-control" maxlength="30" placeholder="Ej: 12.345.678-5 o Pasaporte">
+                            </div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Nombre Usuario *</label>
+                                <input id="sw-usr-nick" class="form-control" placeholder="Ej: ana.perez">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Correo Electrónico *</label>
+                                <input id="sw-usr-correo" type="email" class="form-control" placeholder="ana@laserena.cl">
+                            </div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Cargo / Rol Oficial *</label>
+                                <select id="sw-usr-rol" class="form-select">
+                                    ${construirOpcionesRoles()}
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Delegación Única *</label>
+                                <select id="sw-usr-del" class="form-select">
+                                    ${opcionesDel}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                `,
+                width: '620px',
+                showCancelButton: true,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Guardar Usuario',
+                preConfirm: () => {
+                    const nombre = document.getElementById('sw-usr-nombre').value.trim();
+                    const rut = document.getElementById('sw-usr-rut').value.trim();
+                    const nick = document.getElementById('sw-usr-nick').value.trim();
+                    const correo = document.getElementById('sw-usr-correo').value.trim();
+
+                    if (!nombre || !rut || !nick || !correo) {
+                        Swal.showValidationMessage('Todos los campos marcados con * son obligatorios.');
+                        return false;
+                    }
+
+                    if (!EMAIL_REGEX.test(correo)) {
+                        Swal.showValidationMessage('Ingresa un correo electrónico válido (ejemplo: usuario@laserena.cl).');
+                        return false;
+                    }
+
+                    return {
+                        rut: rut,
+                        nombre_usuario: nick,
+                        nombre: nombre,
+                        correo: correo,
+                        rol: document.getElementById('sw-usr-rol').value,
+                        delegacion: document.getElementById('sw-usr-del').value,
+                        estado: 'ACTIVO'
+                    };
+                }
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    const res = await fetch(`${API}/usuarios`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify(result.value)
+                    });
+                    const json = await res.json();
+                    if (json.success) {
+                        Swal.fire({
+                            title: '¡Usuario Creado!',
+                            text: 'El funcionario se ha registrado correctamente con clave provisoria.',
+                            icon: 'success',
+                            confirmButtonColor: '#8B1E28'
+                        });
+                        cargarUsuariosBD(paginaActual);
+                    } else {
+                        Swal.fire('Error', json.message, 'error');
+                    }
+                }
+            });
+        }
+
+        function modalEditarUsuario(id) {
+            const u = listaUsuarios.find(item => item.id_usuario === id);
+            if (!u) return;
+
+            const rutInicial = u.rut && u.rut !== '12345678-9' ? u.rut : '';
+            const delActual = u.delegacion || '';
+            let opcionesDel = `<option value="Todas (Comunal)" ${delActual.includes('Todas') ? 'selected' : ''}>Todas (Comunal)</option>`;
+            listaDelegacionesDisp.forEach(d => {
+                opcionesDel += `<option value="${d.nombre}" ${delActual.includes(d.nombre) ? 'selected' : ''}>${d.nombre}</option>`;
+            });
+
+            Swal.fire({
+                title: `Editar Funcionario #${id}`,
+                html: `
+                    <div class="text-start" style="font-size: 0.9rem;">
+                        <div class="row mb-2">
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Nombre Completo *</label>
+                                <input id="sw-edit-usr-nombre" class="form-control" value="${u.nombre}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">RUT / Documento *</label>
+                                <input id="sw-edit-usr-rut" class="form-control" maxlength="30" value="${rutInicial}" placeholder="Ej: 12.345.678-5 o Pasaporte">
+                            </div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Nombre Usuario *</label>
+                                <input id="sw-edit-usr-nick" class="form-control" value="${u.nombre_usuario}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="fw-bold mb-1">Correo *</label>
+                                <input id="sw-edit-usr-correo" type="email" class="form-control" value="${u.correo}">
+                            </div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Cargo / Rol Oficial *</label>
+                                <select id="sw-edit-usr-rol" class="form-select">
+                                    ${construirOpcionesRoles(u.rol)}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Delegación Única *</label>
+                                <select id="sw-edit-usr-del" class="form-select">
+                                    ${opcionesDel}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Estado</label>
+                                <select id="sw-edit-usr-est" class="form-select">
+                                    <option value="ACTIVO" ${u.estado === 'ACTIVO' ? 'selected' : ''}>ACTIVO</option>
+                                    <option value="INACTIVO" ${u.estado === 'INACTIVO' ? 'selected' : ''}>INACTIVO</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                `,
+                width: '650px',
+                showCancelButton: true,
+                confirmButtonColor: '#8B1E28',
+                confirmButtonText: 'Actualizar',
+                preConfirm: () => {
+                    const nombre = document.getElementById('sw-edit-usr-nombre').value.trim();
+                    const rut = document.getElementById('sw-edit-usr-rut').value.trim();
+                    const nick = document.getElementById('sw-edit-usr-nick').value.trim();
+                    const correo = document.getElementById('sw-edit-usr-correo').value.trim();
+
+                    if (!nombre || !rut || !nick || !correo) {
+                        Swal.showValidationMessage('Nombre, RUT/Documento, usuario y correo son obligatorios.');
+                        return false;
+                    }
+
+                    if (!EMAIL_REGEX.test(correo)) {
+                        Swal.showValidationMessage('Ingresa un correo electrónico válido (ejemplo: usuario@laserena.cl).');
+                        return false;
+                    }
+
+                    return {
+                        rut: rut,
+                        nombre_usuario: nick,
+                        nombre: nombre,
+                        correo: correo,
+                        rol: document.getElementById('sw-edit-usr-rol').value,
+                        delegacion: document.getElementById('sw-edit-usr-del').value,
+                        estado: document.getElementById('sw-edit-usr-est').value
+                    };
+                }
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    const res = await fetch(`${API}/usuarios/${id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify(result.value)
+                    });
+                    const json = await res.json();
+                    if (json.success) {
+                        Swal.fire('¡Actualizado!', 'Usuario modificado.', 'success');
+                        cargarUsuariosBD(paginaActual);
+                    } else {
+                        Swal.fire('Error', json.message, 'error');
+                    }
+                }
+            });
+        }
+
+        async function eliminarUsuario(id) {
+            Swal.fire({
+                title: '¿Eliminar usuario?',
+                text: 'Se eliminará permanentemente.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                confirmButtonText: 'Eliminar'
+            }).then(async (res) => {
+                if (res.isConfirmed) {
+                    await fetch(`${API}/usuarios/${id}`, { method: 'DELETE', credentials: 'include' });
+                    cargarUsuariosBD(paginaActual);
+                }
+            });
+        }
+
+        function exportarExcelUsuarios() {
+            let csv = 'Nombre,RUT,Correo,Cargo,Delegacion,Estado\n';
+            listaUsuarios.forEach(u => {
+                csv += `"${u.nombre}","${u.rut || ''}","${u.correo}","${u.rol}","${u.delegacion}","${u.estado || 'ACTIVO'}"\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Usuarios_Sistema.csv';
+            a.click();
+        }
+    </script>
+</body>
+</html>

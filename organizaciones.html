@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Organizaciones Comunitarias - Muni La Serena</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <link href="style.css" rel="stylesheet">
+    <style>
+        .org-card {
+            border: 1px solid #e2e8f0;
+            border-top: 4px solid #8B1E28;
+            border-radius: 10px;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .org-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.08) !important;
+        }
+        .badge-subfamilia {
+            background-color: #fdf2f2;
+            color: #8B1E28;
+            border: 1px solid #f5c2c7;
+            font-weight: 600;
+        }
+        .pagination .page-item.active .page-link {
+            background-color: #8B1E28;
+            border-color: #8B1E28;
+            color: #ffffff;
+        }
+        .pagination .page-link {
+            color: #0d6efd;
+        }
+    </style>
+</head>
+<body class="min-vh-100" style="background-color: #f4f6f9;">
+
+    <!-- NAVBAR CENTRALIZADO -->
+    <div id="navbar-container"></div>
+
+    <div class="container mt-4 mb-5">
+        <!-- Encabezado y Switch Tabla / Canvas -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h3 style="color: #8B1E28;" class="m-0 fw-bold">Organizaciones Comunitarias y Territorios</h3>
+                <p class="text-muted m-0">Registro OROC, vinculación por territorio y organigrama de directivas (RUT).</p>
+            </div>
+            <div class="d-flex gap-2 align-items-center">
+                <div class="btn-group" role="group" aria-label="Selector de vista">
+                    <button type="button" id="btnVistaTabla" class="btn btn-sm btn-danger" style="background-color: #8B1E28; border-color: #8B1E28;" onclick="cambiarVista('tabla')">
+                        📋 Modo Tabla
+                    </button>
+                    <button type="button" id="btnVistaCanvas" class="btn btn-sm btn-outline-secondary bg-white" onclick="cambiarVista('canvas')">
+                        🗂️ Modo Canvas
+                    </button>
+                </div>
+                <button class="btn btn-sm text-white fw-semibold px-3" style="background-color: #8B1E28;" onclick="abrirModalOrg()">
+                    + Nueva Organización
+                </button>
+            </div>
+        </div>
+
+        <!-- Barra de Filtros -->
+        <div class="card p-3 shadow-sm border-0 mb-3">
+            <div class="row g-2 align-items-center">
+                <div class="col-md-3">
+                    <input type="text" id="filtroSearch" class="form-control" placeholder="Buscar organización, territorio, RUT..." oninput="cargarOrganizaciones(1)">
+                </div>
+                <div class="col-md-2">
+                    <select id="filtroDelegacion" class="form-select" onchange="cargarOrganizaciones(1)">
+                        <option value="">Todas las Delegaciones</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select id="filtroSubfamilia" class="form-select" onchange="cargarOrganizaciones(1)">
+                        <option value="">Todas las Subfamilias</option>
+                        <option value="Junta de Vecinos">Junta de Vecinos (Territorial)</option>
+                        <option value="Club de Adulto Mayor">Club de Adulto Mayor</option>
+                        <option value="Organización Deportiva">Organización Deportiva</option>
+                        <option value="Centro de Madres / Cultural / Juvenil">Centro de Madres / Cultural / Juvenil</option>
+                        <option value="Comité de Vecinos / Seguridad / Allegados">Comité de Vecinos / Seguridad / Allegados</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select id="filtroCargo" class="form-select" onchange="cargarOrganizaciones(1)">
+                        <option value="">Cargo Directiva (Todos)</option>
+                        <option value="Presidente">Con Presidente</option>
+                        <option value="Secretario">Con Secretario</option>
+                        <option value="Tesorero">Con Tesorero</option>
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <select id="registrosPorPagina" class="form-select" title="Registros por página" onchange="cambiarLimitePagina(this.value)">
+                        <option value="4" selected>4</option>
+                        <option value="8">8</option>
+                        <option value="12">12</option>
+                        <option value="20">20</option>
+                    </select>
+                </div>
+                <div class="col-md-1 d-grid">
+                    <button class="btn btn-outline-secondary" onclick="limpiarFiltros()">Limpiar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- VISTA MODO TABLA -->
+        <div id="contenedorTabla" class="card p-3 shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Código</th>
+                            <th>Organización / Subfamilia</th>
+                            <th>Delegación y Territorio</th>
+                            <th>Presidente (RUT)</th>
+                            <th>Secretario (RUT)</th>
+                            <th>Tesorero (RUT)</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyOrganizaciones"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- VISTA MODO CANVAS -->
+        <div id="contenedorCanvas" class="row g-3" style="display: none;"></div>
+
+        <!-- PAGINADOR UNIFICADO (APLICA A TABLA Y CANVAS) -->
+        <div class="card p-3 shadow-sm border-0 mt-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="fw-bold text-dark small" id="infoPaginacionOrg">
+                    Mostrando 0 a 0 de 0 registros
+                </div>
+                <nav aria-label="Paginación de organizaciones">
+                    <ul class="pagination pagination-sm m-0" id="paginadorOrganizaciones"></ul>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CREAR / EDITAR ORGANIZACIÓN -->
+    <div class="modal fade" id="modalOrganizacion" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #8B1E28;">
+                    <h5 class="modal-title fw-bold" id="tituloModalOrg">Nueva Organización Comunitaria</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="formOrganizacion" onsubmit="guardarOrganizacion(event)">
+                    <div class="modal-body">
+                        <input type="hidden" id="orgId">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Código OROC</label>
+                                <input type="text" id="orgCodigo" class="form-control" placeholder="Automático">
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold">Tipo de Organización</label>
+                                <select id="orgTipo" class="form-select">
+                                    <option value="Organización Territorial">Organización Territorial (Ley 19.418)</option>
+                                    <option value="Organización Funcional">Organización Funcional (Ley 19.418 / 20.500)</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Nombre de la Organización *</label>
+                                <input type="text" id="orgNombre" class="form-control" required placeholder="Ej. Junta de Vecinos Terrazas del Brillador">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Subfamilia *</label>
+                                <select id="orgSubfamilia" class="form-select">
+                                    <option value="Junta de Vecinos">Junta de Vecinos</option>
+                                    <option value="Club de Adulto Mayor">Club de Adulto Mayor</option>
+                                    <option value="Organización Deportiva">Organización Deportiva</option>
+                                    <option value="Centro de Madres / Cultural / Juvenil">Centro de Madres / Cultural / Juvenil</option>
+                                    <option value="Comité de Vecinos / Seguridad / Allegados">Comité de Vecinos / Seguridad / Allegados</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Delegación Asignada *</label>
+                                <select id="orgDelegacion" class="form-select" required onchange="autocompletarTerritorio()"></select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Territorio / Sector</label>
+                                <input type="text" id="orgTerritorio" class="form-control" placeholder="Se completa según delegación">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Dirección / Sede</label>
+                                <input type="text" id="orgDireccion" class="form-control" placeholder="Ej. Pasaje Las Rosas #120">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Estado</label>
+                                <select id="orgEstado" class="form-select">
+                                    <option value="VIGENTE">VIGENTE</option>
+                                    <option value="INACTIVA">INACTIVA</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn text-white" style="background-color: #8B1E28;">Guardar Organización</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL ORGANIGRAMA / DIRECTIVA (PRESIDENTE, SECRETARIO, TESORERO CON RUT) -->
+    <div class="modal fade" id="modalDirectiva" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #8B1E28;">
+                    <div>
+                        <h5 class="modal-title fw-bold m-0">Organigrama de Directiva</h5>
+                        <small id="subtituloDirectiva" class="opacity-75"></small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form onsubmit="guardarDirigente(event)" class="bg-light p-3 rounded border mb-3">
+                        <input type="hidden" id="dirOrgId">
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small">Cargo Directivo *</label>
+                                <select id="dirCargo" class="form-select form-select-sm" required>
+                                    <option value="Presidente">Presidente</option>
+                                    <option value="Secretario">Secretario</option>
+                                    <option value="Tesorero">Tesorero</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small">RUT Dirigente *</label>
+                                <input type="text" id="dirRut" class="form-control form-control-sm" required placeholder="Ej. 12.345.678-9">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small">Teléfono</label>
+                                <input type="text" id="dirTelefono" class="form-control form-control-sm" placeholder="+56 9 ...">
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold small">Nombre Completo *</label>
+                                <input type="text" id="dirNombre" class="form-control form-control-sm" required placeholder="Nombre y Apellidos">
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end">
+                                <button type="submit" class="btn btn-sm text-white w-100" style="background-color: #8B1E28;">
+                                    + Asignar Cargo
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+
+                    <h6 class="fw-bold mb-2">Directiva Registrada</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Cargo</th>
+                                    <th>RUT</th>
+                                    <th>Nombre</th>
+                                    <th>Teléfono</th>
+                                    <th>Estado</th>
+                                    <th class="text-center">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyDirectiva"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="navbar.js"></script>
+    <script>
+        let vistaActual = 'tabla';
+        let listaDelegaciones = [];
+        let listaOrganizaciones = [];
+        let paginaActual = 1;
+        let limitePorPagina = 4;
+        let modalOrgBS, modalDirBS;
+
+        function usuarioPuedeEliminarOrg() {
+            try {
+                const usr = JSON.parse(localStorage.getItem('sgr_user'));
+                if (!usr || !usr.rol) return false;
+                const rolLower = usr.rol.trim().toLowerCase();
+                return rolLower.includes('admin') || rolLower.includes('superadmin') || rolLower.includes('coordinador');
+            } catch (e) {
+                return false;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            modalOrgBS = new bootstrap.Modal(document.getElementById('modalOrganizacion'));
+            modalDirBS = new bootstrap.Modal(document.getElementById('modalDirectiva'));
+            await cargarDelegaciones();
+            await cargarOrganizaciones(1);
+        });
+
+        async function cargarDelegaciones() {
+            const res = await fetch('/api/delegaciones?limit=100');
+            const data = await res.json();
+            if (data.success) {
+                listaDelegaciones = data.datos;
+                const selFiltro = document.getElementById('filtroDelegacion');
+                const selModal = document.getElementById('orgDelegacion');
+                listaDelegaciones.forEach(d => {
+                    selFiltro.innerHTML += `<option value="${d.id_delegacion}">${d.nombre} (${d.territorio || 'Sin territorio'})</option>`;
+                    selModal.innerHTML += `<option value="${d.id_delegacion}">${d.nombre}</option>`;
+                });
+            }
+        }
+
+        function autocompletarTerritorio() {
+            const idDel = document.getElementById('orgDelegacion').value;
+            const del = listaDelegaciones.find(d => String(d.id_delegacion) === String(idDel));
+            if (del && del.territorio) {
+                document.getElementById('orgTerritorio').value = del.territorio;
+            }
+        }
+
+        async function cargarOrganizaciones(pagina = 1) {
+            paginaActual = pagina;
+            const search = encodeURIComponent(document.getElementById('filtroSearch').value);
+            const id_delegacion = document.getElementById('filtroDelegacion').value;
+            const subfamilia = encodeURIComponent(document.getElementById('filtroSubfamilia').value);
+            const cargo = encodeURIComponent(document.getElementById('filtroCargo').value);
+
+            const res = await fetch(`/api/organizaciones?search=${search}&id_delegacion=${id_delegacion}&subfamilia=${subfamilia}&cargo=${cargo}`);
+            const data = await res.json();
+            if (data.success) {
+                listaOrganizaciones = data.datos;
+                renderizar();
+            }
+        }
+
+        function cambiarLimitePagina(nuevoLimite) {
+            limitePorPagina = parseInt(nuevoLimite) || 4;
+            paginaActual = 1;
+            renderizar();
+        }
+
+        function irAPagina(numPagina) {
+            const totalPaginas = Math.max(1, Math.ceil(listaOrganizaciones.length / limitePorPagina));
+            if (numPagina < 1 || numPagina > totalPaginas) return;
+            paginaActual = numPagina;
+            renderizar();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function renderizarPaginador(totalRegistros, inicioIdx, finIdx) {
+            const infoEl = document.getElementById('infoPaginacionOrg');
+            const pagEl = document.getElementById('paginadorOrganizaciones');
+
+            if (totalRegistros === 0) {
+                infoEl.textContent = 'Mostrando 0 a 0 de 0 registros';
+                pagEl.innerHTML = '';
+                return;
+            }
+
+            infoEl.textContent = `Mostrando ${inicioIdx + 1} a ${finIdx} de ${totalRegistros} registros`;
+
+            const totalPaginas = Math.ceil(totalRegistros / limitePorPagina);
+            let html = '';
+
+            html += `
+                <li class="page-item ${paginaActual === 1 ? 'disabled' : ''}">
+                    <button class="page-link" onclick="irAPagina(${paginaActual - 1})">Anterior</button>
+                </li>
+            `;
+
+            let inicioRango = Math.max(1, paginaActual - 3);
+            let finRango = Math.min(totalPaginas, inicioRango + 6);
+            if (finRango - inicioRango < 6) {
+                inicioRango = Math.max(1, finRango - 6);
+            }
+
+            for (let i = inicioRango; i <= finRango; i++) {
+                html += `
+                    <li class="page-item ${i === paginaActual ? 'active' : ''}">
+                        <button class="page-link" onclick="irAPagina(${i})">${i}</button>
+                    </li>
+                `;
+            }
+
+            html += `
+                <li class="page-item ${paginaActual === totalPaginas ? 'disabled' : ''}">
+                    <button class="page-link" onclick="irAPagina(${paginaActual + 1})">Siguiente</button>
+                </li>
+            `;
+
+            pagEl.innerHTML = html;
+        }
+
+        function cambiarVista(modo) {
+            vistaActual = modo;
+            const btnTabla = document.getElementById('btnVistaTabla');
+            const btnCanvas = document.getElementById('btnVistaCanvas');
+
+            if (modo === 'tabla') {
+                btnTabla.className = 'btn btn-sm btn-danger';
+                btnTabla.style.backgroundColor = '#8B1E28';
+                btnTabla.style.borderColor = '#8B1E28';
+                btnCanvas.className = 'btn btn-sm btn-outline-secondary bg-white';
+                btnCanvas.style = '';
+            } else {
+                btnCanvas.className = 'btn btn-sm btn-danger';
+                btnCanvas.style.backgroundColor = '#8B1E28';
+                btnCanvas.style.borderColor = '#8B1E28';
+                btnTabla.className = 'btn btn-sm btn-outline-secondary bg-white';
+                btnTabla.style = '';
+            }
+
+            document.getElementById('contenedorTabla').style.display = modo === 'tabla' ? 'block' : 'none';
+            document.getElementById('contenedorCanvas').style.display = modo === 'canvas' ? 'flex' : 'none';
+            renderizar();
+        }
+
+        function renderizar() {
+            const tbody = document.getElementById('tbodyOrganizaciones');
+            const canvas = document.getElementById('contenedorCanvas');
+            tbody.innerHTML = '';
+            canvas.innerHTML = '';
+
+            const total = listaOrganizaciones.length;
+            const totalPaginas = Math.max(1, Math.ceil(total / limitePorPagina));
+            if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+
+            const inicio = (paginaActual - 1) * limitePorPagina;
+            const fin = Math.min(inicio + limitePorPagina, total);
+            const paginaDatos = listaOrganizaciones.slice(inicio, fin);
+            const puedeEliminar = usuarioPuedeEliminarOrg();
+
+            renderizarPaginador(total, inicio, fin);
+
+            if (paginaDatos.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No se encontraron organizaciones con los filtros aplicados.</td></tr>';
+                canvas.innerHTML = '<div class="col-12"><div class="card p-4 text-center text-muted border-0 shadow-sm">No se encontraron organizaciones con los filtros aplicados.</div></div>';
+                return;
+            }
+
+            paginaDatos.forEach(org => {
+                const orgJson = JSON.stringify(org).replace(/'/g, "&#39;");
+                const nombreEsc = org.nombre.replace(/'/g, "\\'");
+                const btnEliminarTabla = puedeEliminar
+                    ? `<button class="btn btn-sm btn-outline-danger ms-1" title="Eliminar organización" onclick="eliminarOrg(${org.id_organizacion}, '${nombreEsc}')">🗑️</button>`
+                    : '';
+                const btnEliminarCanvas = puedeEliminar
+                    ? `<button class="btn btn-sm btn-outline-danger" title="Eliminar organización" onclick="eliminarOrg(${org.id_organizacion}, '${nombreEsc}')">🗑️</button>`
+                    : '';
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="fw-bold">${org.codigo}</td>
+                        <td>
+                            <div class="fw-bold">${org.nombre}</div>
+                            <span class="badge badge-subfamilia">${org.subfamilia}</span>
+                        </td>
+                        <td>
+                            <div>${org.nombre_delegacion || '-'}</div>
+                            <small class="text-muted">📍 ${org.territorio || '-'}</small>
+                        </td>
+                        <td>${org.presidente || '<span class="text-muted fst-italic">Sin asignar</span>'}</td>
+                        <td>${org.secretario || '<span class="text-muted fst-italic">Sin asignar</span>'}</td>
+                        <td>${org.tesorero || '<span class="text-muted fst-italic">Sin asignar</span>'}</td>
+                        <td><span class="badge ${org.estado === 'VIGENTE' ? 'bg-success' : 'bg-secondary'}">${org.estado}</span></td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-sm text-white" style="background-color:#8B1E28;" onclick="abrirDirectiva(${org.id_organizacion}, '${nombreEsc}')">👥 Directiva</button>
+                            <button class="btn btn-sm btn-outline-secondary ms-1" title="Editar organización" onclick='editarOrg(${orgJson})'>✏️</button>
+                            ${btnEliminarTabla}
+                        </td>
+                    </tr>
+                `;
+
+                canvas.innerHTML += `
+                    <div class="col-md-6">
+                        <div class="card org-card h-100 shadow-sm bg-white p-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="badge badge-subfamilia">${org.subfamilia}</span>
+                                <small class="fw-bold text-muted">${org.codigo}</small>
+                            </div>
+                            <h5 class="fw-bold mb-1">${org.nombre}</h5>
+                            <p class="small text-muted mb-2">🏛️ ${org.nombre_delegacion || '-'} · 📍 ${org.territorio || '-'}</p>
+                            <div class="bg-light rounded p-2 border small mb-3 flex-grow-1">
+                                <div class="mb-1"><strong>Presidente:</strong> ${org.presidente || '<span class="text-muted">Sin asignar</span>'}</div>
+                                <div class="mb-1"><strong>Secretario:</strong> ${org.secretario || '<span class="text-muted">Sin asignar</span>'}</div>
+                                <div><strong>Tesorero:</strong> ${org.tesorero || '<span class="text-muted">Sin asignar</span>'}</div>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-sm text-white flex-grow-1" style="background-color:#8B1E28;" onclick="abrirDirectiva(${org.id_organizacion}, '${nombreEsc}')">👥 Organigrama / RUT</button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick='editarOrg(${orgJson})'>Editar</button>
+                                ${btnEliminarCanvas}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function abrirModalOrg() {
+            document.getElementById('formOrganizacion').reset();
+            document.getElementById('orgId').value = '';
+            document.getElementById('tituloModalOrg').innerText = 'Nueva Organización Comunitaria';
+            autocompletarTerritorio();
+            modalOrgBS.show();
+        }
+
+        function editarOrg(org) {
+            document.getElementById('orgId').value = org.id_organizacion;
+            document.getElementById('orgCodigo').value = org.codigo;
+            document.getElementById('orgTipo').value = org.tipo_organizacion;
+            document.getElementById('orgNombre').value = org.nombre;
+            document.getElementById('orgSubfamilia').value = org.subfamilia;
+            document.getElementById('orgDelegacion').value = org.id_delegacion;
+            document.getElementById('orgTerritorio').value = org.territorio || '';
+            document.getElementById('orgDireccion').value = org.direccion || '';
+            document.getElementById('orgEstado').value = org.estado;
+            document.getElementById('tituloModalOrg').innerText = 'Editar Organización Comunitaria';
+            modalOrgBS.show();
+        }
+
+        async function guardarOrganizacion(e) {
+            e.preventDefault();
+            const id = document.getElementById('orgId').value;
+            const payload = {
+                codigo: document.getElementById('orgCodigo').value,
+                tipo_organizacion: document.getElementById('orgTipo').value,
+                nombre: document.getElementById('orgNombre').value,
+                subfamilia: document.getElementById('orgSubfamilia').value,
+                id_delegacion: document.getElementById('orgDelegacion').value,
+                territorio: document.getElementById('orgTerritorio').value,
+                direccion: document.getElementById('orgDireccion').value,
+                estado: document.getElementById('orgEstado').value
+            };
+
+            const url = id ? `/api/organizaciones/${id}` : '/api/organizaciones';
+            const method = id ? 'PUT' : 'POST';
+
+            const res = await fetch(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.success) {
+                modalOrgBS.hide();
+                Swal.fire({ icon: 'success', title: 'Guardado', text: data.message, timer: 1500, showConfirmButton: false });
+                cargarOrganizaciones(paginaActual);
+            } else {
+                Swal.fire('Error', data.message || 'No se pudo guardar', 'error');
+            }
+        }
+
+        async function eliminarOrg(idOrg, nombreOrg) {
+            const confirmacion = await Swal.fire({
+                title: '¿Eliminar organización?',
+                html: `Se eliminará <strong>${nombreOrg}</strong> junto con su directiva asociada.<br><small class="text-danger">Esta acción no se puede deshacer.</small>`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar'
+            });
+
+            if (!confirmacion.isConfirmed) return;
+
+            try {
+                const res = await fetch(`/api/organizaciones/${idOrg}`, {
+                    method: 'DELETE',
+                    credentials: 'include'
+                });
+                const data = await res.json();
+                if (data.success) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Eliminada',
+                        text: data.message || 'Organización eliminada correctamente.',
+                        timer: 1400,
+                        showConfirmButton: false
+                    });
+                    cargarOrganizaciones(paginaActual);
+                } else {
+                    Swal.fire('Operación denegada', data.message || 'No se pudo eliminar la organización.', 'error');
+                }
+            } catch (e) {
+                Swal.fire('Error', 'Error de conexión al intentar eliminar.', 'error');
+            }
+        }
+
+        async function abrirDirectiva(idOrg, nombreOrg) {
+            document.getElementById('dirOrgId').value = idOrg;
+            document.getElementById('subtituloDirectiva').innerText = nombreOrg;
+            modalDirBS.show();
+            await cargarTablaDirectiva(idOrg);
+        }
+
+        async function cargarTablaDirectiva(idOrg) {
+            const res = await fetch(`/api/organizaciones/${idOrg}/directiva`);
+            const data = await res.json();
+            const tbody = document.getElementById('tbodyDirectiva');
+            tbody.innerHTML = '';
+            if (data.success && data.datos.length > 0) {
+                data.datos.forEach(d => {
+                    tbody.innerHTML += `
+                        <tr>
+                            <td class="fw-bold">${d.cargo}</td>
+                            <td>${d.rut}</td>
+                            <td>${d.nombre}</td>
+                            <td>${d.telefono || '-'}</td>
+                            <td><span class="badge ${d.estado === 'ACTIVO' ? 'bg-success' : 'bg-secondary'}">${d.estado}</span></td>
+                            <td class="text-center">
+                                <button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="eliminarDirigente(${d.id_directiva}, ${idOrg})">Quitar</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            } else {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Sin dirigentes registrados aún.</td></tr>';
+            }
+        }
+
+        async function guardarDirigente(e) {
+            e.preventDefault();
+            const idOrg = document.getElementById('dirOrgId').value;
+            const payload = {
+                cargo: document.getElementById('dirCargo').value,
+                rut: document.getElementById('dirRut').value,
+                nombre: document.getElementById('dirNombre').value,
+                telefono: document.getElementById('dirTelefono').value
+            };
+
+            const res = await fetch(`/api/organizaciones/${idOrg}/directiva`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById('dirRut').value = '';
+                document.getElementById('dirNombre').value = '';
+                document.getElementById('dirTelefono').value = '';
+                await cargarTablaDirectiva(idOrg);
+                await cargarOrganizaciones(paginaActual);
+            } else {
+                Swal.fire('Atención', data.message, 'warning');
+            }
+        }
+
+        async function eliminarDirigente(idDir, idOrg) {
+            await fetch(`/api/directiva/${idDir}`, { method: 'DELETE' });
+            await cargarTablaDirectiva(idOrg);
+            await cargarOrganizaciones(paginaActual);
+        }
+
+        function limpiarFiltros() {
+            document.getElementById('filtroSearch').value = '';
+            document.getElementById('filtroDelegacion').value = '';
+            document.getElementById('filtroSubfamilia').value = '';
+            document.getElementById('filtroCargo').value = '';
+            cargarOrganizaciones(1);
+        }
+    </script>
+</body>
+</html>
