@@ -62,4 +62,3 @@ app.use('/api', semaforoRoutes);
 app.listen(PORT, () => {
     console.log(`🚀 Servidor ejecutándose en http://localhost:${PORT}`);
 });
-```[cite: 8, 9]
