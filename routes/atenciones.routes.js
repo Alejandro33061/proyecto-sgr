@@ -6,13 +6,6 @@ const multer = require('multer');
 const { db } = require('../config/db');
 const { protegerRutaAdmin } = require('../middlewares/auth');
 
-// Crea automáticamente la columna imagen_aprobada en MySQL si aún no existe
-db.query('ALTER TABLE atenciones ADD COLUMN imagen_aprobada TINYINT(1) DEFAULT 0', (err) => {
-    if (err && err.code !== 'ER_DUP_FIELDNAME') {
-        console.error('Aviso al verificar columna imagen_aprobada:', err.message);
-    }
-});
-
 const uploadDir = path.join(__dirname, '../public/uploads/atenciones');
 if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
@@ -180,10 +173,14 @@ router.get('/atenciones', (req, res) => {
     db.query(query, params, (err, results) => {
         if (err) return res.status(500).json({ success: false, message: err.message });
 
-        const datosFormateados = (results || []).map(row => ({
-            ...row,
-            imagenes: parsearImagenes(row.imagen_url)
-        }));
+        const datosFormateados = (results || []).map(row => {
+            const imgs = parsearImagenes(row.imagen_url);
+            return {
+                ...row,
+                imagenes: imgs,
+                imagen_aprobada: imgs.length > 0 ? Number(row.imagen_aprobada || 0) : 0
+            };
+        });
 
         db.query('SELECT FOUND_ROWS() as total', (errTotal, totalRes) => {
             if (errTotal) return res.status(500).json({ success: false, message: errTotal.message });
@@ -334,10 +331,11 @@ router.put('/atenciones/:id', upload.array('imagen_evidencia', 10), (req, res) =
         imagenes_mantener
     } = req.body;
 
-    db.query('SELECT imagen_url FROM atenciones WHERE id_atencion = ?', [id], (errSelect, rowsSelect) => {
+    db.query('SELECT imagen_url, imagen_aprobada FROM atenciones WHERE id_atencion = ?', [id], (errSelect, rowsSelect) => {
         if (errSelect) return res.status(500).json({ success: false, message: errSelect.message });
 
         const actualesBD = rowsSelect && rowsSelect[0] ? parsearImagenes(rowsSelect[0].imagen_url) : [];
+        const aprobActualBD = rowsSelect && rowsSelect[0] ? Number(rowsSelect[0].imagen_aprobada || 0) : 0;
         let conservadas = actualesBD;
 
         if (imagenes_mantener !== undefined) {
@@ -352,6 +350,9 @@ router.put('/atenciones/:id', upload.array('imagen_evidencia', 10), (req, res) =
         const nuevasSubidas = (req.files || []).map(f => `/public/uploads/atenciones/${f.filename}`);
         const listaFinalImagenes = [...conservadas, ...nuevasSubidas];
         const imagenUrlFinal = serializarImagenes(listaFinalImagenes);
+
+        // Si ya no quedan imágenes o se subieron imágenes nuevas, reiniciar estado de aprobación a 0
+        const imagenAprobadaFinal = listaFinalImagenes.length === 0 ? 0 : (nuevasSubidas.length > 0 ? 0 : aprobActualBD);
 
         const rolUsuario = ((req.session && req.session.usuario && req.session.usuario.rol) || '').toLowerCase();
         const puedeAprobarFelicitacion = rolUsuario.includes('delegado') || rolUsuario.includes('admin') || rolUsuario.includes('coordinador');
@@ -372,7 +373,7 @@ router.put('/atenciones/:id', upload.array('imagen_evidencia', 10), (req, res) =
         if (estadoFinal === 'REALIZADO' && idTrimActivo) {
             const query = `
                 UPDATE atenciones 
-                SET rut=?, solicitante=?, telefono_solicitante=?, delegacion=?, usuario_responsable=?, tipo_atencion=?, sub_atencion=?, descripcion=?, fecha_gestion=COALESCE(?, fecha_gestion), estado=?, es_carta_compromiso=?, es_gestion_interna=?, tiene_felicitacion_formal=?, puntua_semaforo=?, id_trimestre=?, imagen_url=?
+                SET rut=?, solicitante=?, telefono_solicitante=?, delegacion=?, usuario_responsable=?, tipo_atencion=?, sub_atencion=?, descripcion=?, fecha_gestion=COALESCE(?, fecha_gestion), estado=?, es_carta_compromiso=?, es_gestion_interna=?, tiene_felicitacion_formal=?, puntua_semaforo=?, id_trimestre=?, imagen_url=?, imagen_aprobada=?
                 WHERE id_atencion=?
             `;
 
@@ -395,17 +396,18 @@ router.put('/atenciones/:id', upload.array('imagen_evidencia', 10), (req, res) =
                     puntuaFinal,
                     idTrimActivo,
                     imagenUrlFinal,
+                    imagenAprobadaFinal,
                     id
                 ],
                 (err) => {
                     if (err) return res.status(500).json({ success: false, message: err.message });
-                    res.json({ success: true, imagenes: listaFinalImagenes, message: 'Atención actualizada y cerrada en el trimestre activo.' });
+                    res.json({ success: true, imagenes: listaFinalImagenes, imagen_aprobada: imagenAprobadaFinal, message: 'Atención actualizada y cerrada en el trimestre activo.' });
                 }
             );
         } else {
             const query = `
                 UPDATE atenciones 
-                SET rut=?, solicitante=?, telefono_solicitante=?, delegacion=?, usuario_responsable=?, tipo_atencion=?, sub_atencion=?, descripcion=?, fecha_gestion=COALESCE(?, fecha_gestion), estado=?, es_carta_compromiso=?, es_gestion_interna=?, tiene_felicitacion_formal=?, puntua_semaforo=?, imagen_url=?
+                SET rut=?, solicitante=?, telefono_solicitante=?, delegacion=?, usuario_responsable=?, tipo_atencion=?, sub_atencion=?, descripcion=?, fecha_gestion=COALESCE(?, fecha_gestion), estado=?, es_carta_compromiso=?, es_gestion_interna=?, tiene_felicitacion_formal=?, puntua_semaforo=?, imagen_url=?, imagen_aprobada=?
                 WHERE id_atencion=?
             `;
 
@@ -427,18 +429,19 @@ router.put('/atenciones/:id', upload.array('imagen_evidencia', 10), (req, res) =
                     felicitacionFinal,
                     puntuaFinal,
                     imagenUrlFinal,
+                    imagenAprobadaFinal,
                     id
                 ],
                 (err) => {
                     if (err) return res.status(500).json({ success: false, message: err.message });
-                    res.json({ success: true, imagenes: listaFinalImagenes, message: 'Atención actualizada correctamente.' });
+                    res.json({ success: true, imagenes: listaFinalImagenes, imagen_aprobada: imagenAprobadaFinal, message: 'Atención actualizada correctamente.' });
                 }
             );
         }
     });
 });
 
-// Aprobar evidencia fotográfica (Exclusivo para Delegado)
+// Aprobar o desaprobar evidencia fotográfica (Exclusivo para Delegado)
 router.patch('/atenciones/:id/aprobar-imagen', (req, res) => {
     const { id } = req.params;
     const rolUsuario = ((req.session && req.session.usuario && req.session.usuario.rol) || '').toLowerCase();
@@ -446,13 +449,28 @@ router.patch('/atenciones/:id/aprobar-imagen', (req, res) => {
     if (!rolUsuario.includes('delegado')) {
         return res.status(403).json({
             success: false,
-            message: 'Solo el Delegado puede aprobar las imágenes de evidencia.'
+            message: 'Solo el Delegado puede aprobar o desaprobar las imágenes de evidencia.'
         });
     }
 
-    db.query('UPDATE atenciones SET imagen_aprobada = 1 WHERE id_atencion = ?', [id], (err) => {
-        if (err) return res.status(500).json({ success: false, message: err.message });
-        res.json({ success: true, imagen_aprobada: 1, message: 'Imagen aprobada correctamente.' });
+    const estadoSolicitado = Number(req.body && req.body.estado);
+    const nuevoValor = estadoSolicitado === -1 ? -1 : 1;
+
+    db.query('SELECT imagen_url FROM atenciones WHERE id_atencion = ?', [id], (errSel, rowsSel) => {
+        if (errSel) return res.status(500).json({ success: false, message: errSel.message });
+        const imgs = rowsSel && rowsSel[0] ? parsearImagenes(rowsSel[0].imagen_url) : [];
+        if (imgs.length === 0) {
+            return res.status(400).json({ success: false, message: 'Esta atención no tiene imágenes adjuntas.' });
+        }
+
+        db.query('UPDATE atenciones SET imagen_aprobada = ? WHERE id_atencion = ?', [nuevoValor, id], (err) => {
+            if (err) return res.status(500).json({ success: false, message: err.message });
+            res.json({
+                success: true,
+                imagen_aprobada: nuevoValor,
+                message: nuevoValor === 1 ? 'Imagen aprobada correctamente.' : 'Imagen desaprobada.'
+            });
+        });
     });
 });
 

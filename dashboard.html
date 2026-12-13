@@ -306,6 +306,18 @@
             return [str];
         }
 
+        function obtenerBadgeEstadoImagenHtml(item, imgs, extraClass = '') {
+            if (!imgs || imgs.length === 0) return '';
+            const estadoImg = Number(item.imagen_aprobada || 0);
+            if (estadoImg === 1) {
+                return `<span class="badge bg-success ${extraClass}">✅ Imagen aprobada</span>`;
+            }
+            if (estadoImg === -1) {
+                return `<span class="badge bg-danger ${extraClass}">❌ Imagen desaprobada</span>`;
+            }
+            return '';
+        }
+
         document.addEventListener('DOMContentLoaded', async () => {
             cambiarModoVista(modoVistaActual, false);
 
@@ -606,9 +618,8 @@
                     ? `<div class="mt-1"><span class="badge-dirigente-destacado">🏛️ ${infoDir.cargo} · ${infoDir.organizacion}</span></div>`
                     : '';
 
-                const badgeImgAprob = Number(atencion.imagen_aprobada) === 1
-                    ? `<div class="mt-1"><span class="badge bg-success">✅ Imagen aprobada</span></div>`
-                    : '';
+                const badgeImgHtml = obtenerBadgeEstadoImagenHtml(atencion, imgs);
+                const badgeImgBloque = badgeImgHtml ? `<div class="mt-1">${badgeImgHtml}</div>` : '';
 
                 const etiquetaImg = imgs.length > 1 ? `Ver imágenes (${imgs.length})` : 'Ver imagen';
                 const btnVerImagen = imgs.length > 0
@@ -621,7 +632,7 @@
                     <td>
                         <div class="fw-semibold">${infoDir.solicitanteLimpio}</div>
                         ${badgeCalidadHtml}
-                        ${badgeImgAprob}
+                        ${badgeImgBloque}
                         <small class="text-muted">📞 ${atencion.telefono_solicitante || 'S/T'}</small>
                     </td>
                     <td><strong>${atencion.tipo_atencion || ''}</strong><br><small class="text-muted">${atencion.sub_atencion || ''}</small></td>
@@ -659,9 +670,8 @@
                 const badgePuntaje = Number(item.puntua_semaforo) === 0
                     ? '<span class="badge bg-light text-secondary border" title="Sin teléfono o gestión interna">⚪ Sin puntaje</span>'
                     : '';
-                const badgeImgAprob = Number(item.imagen_aprobada) === 1
-                    ? '<span class="badge bg-success">✅ Imagen aprobada</span>'
-                    : '';
+                const imgs = obtenerListaImagenes(item);
+                const badgeImgEstado = obtenerBadgeEstadoImagenHtml(item, imgs);
 
                 const bloqueDirigenteCard = infoDir.esDirigente
                     ? `<div class="mt-1 mb-1">
@@ -673,7 +683,6 @@
                     ? 'es-dirigente'
                     : (item.es_gestion_interna ? 'es-interna' : '');
 
-                const imgs = obtenerListaImagenes(item);
                 const textoBtnImg = imgs.length > 1 ? `Ver imágenes (${imgs.length})` : 'Ver imagen';
                 const linkVerImagen = imgs.length > 0
                     ? `<button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-primary fw-semibold" onclick="verGaleriaAtencion(${item.id_atencion})">${textoBtnImg}</button>`
@@ -686,7 +695,7 @@
                             <div class="d-flex justify-content-between align-items-start gap-1 mb-1">
                                 <div class="d-flex flex-wrap gap-1 align-items-center">
                                     <span class="badge bg-light text-dark border">👥 Atención</span>
-                                    ${badgeImgAprob}
+                                    ${badgeImgEstado}
                                     ${badgeOrigen}
                                     ${badgePuntaje}
                                 </div>
@@ -718,27 +727,61 @@
             });
         }
 
-        async function aprobarImagenAtencionDash(id) {
+        function renderControlesAprobacionModalDash(id, estadoImg) {
+            const estadoEl = document.getElementById('estadoAprobacionModalDash');
+            const accionesEl = document.getElementById('accionesAprobacionModalDash');
+            const esDelegado = esUsuarioDelegado();
+
+            if (estadoEl) {
+                if (estadoImg === 1) {
+                    estadoEl.innerHTML = `<span class="badge bg-success fs-6 px-3 py-2">✅ Imagen aprobada</span>`;
+                } else if (estadoImg === -1) {
+                    estadoEl.innerHTML = `<span class="badge bg-danger fs-6 px-3 py-2">❌ Imagen desaprobada</span>`;
+                } else {
+                    estadoEl.innerHTML = '';
+                }
+            }
+
+            if (accionesEl) {
+                const btnAprobar = (esDelegado && estadoImg !== 1)
+                    ? `<button type="button" id="btnAprobarImagenModalDash" class="btn btn-success fw-semibold px-4">Aprobar</button>`
+                    : '';
+                const btnDesaprobar = (esDelegado && estadoImg !== -1)
+                    ? `<button type="button" id="btnDesaprobarImagenModalDash" class="btn btn-outline-danger fw-semibold px-4">Desaprobar</button>`
+                    : '';
+
+                accionesEl.innerHTML = `
+                    ${btnAprobar}
+                    ${btnDesaprobar}
+                    <button type="button" id="btnCerrarGaleriaModalDash" class="btn fw-semibold px-4 text-white" style="background-color: #8B1E28;">Cerrar</button>
+                `;
+
+                const elAprobar = document.getElementById('btnAprobarImagenModalDash');
+                const elDesaprobar = document.getElementById('btnDesaprobarImagenModalDash');
+                const elCerrar = document.getElementById('btnCerrarGaleriaModalDash');
+
+                if (elAprobar) elAprobar.addEventListener('click', () => cambiarEstadoImagenDash(id, 1));
+                if (elDesaprobar) elDesaprobar.addEventListener('click', () => cambiarEstadoImagenDash(id, -1));
+                if (elCerrar) elCerrar.addEventListener('click', () => Swal.close());
+            }
+        }
+
+        async function cambiarEstadoImagenDash(id, nuevoEstado) {
             try {
                 const res = await fetch(`${API}/atenciones/${id}/aprobar-imagen`, {
                     method: 'PATCH',
                     credentials: 'include',
-                    headers: { 'Content-Type': 'application/json' }
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ estado: nuevoEstado })
                 });
                 const json = await res.json();
                 if (json.success) {
                     const item = listaAtenciones.find(r => String(r.id_atencion) === String(id));
-                    if (item) item.imagen_aprobada = 1;
+                    if (item) item.imagen_aprobada = nuevoEstado;
                     aplicarFiltrosLocales(paginaActual);
-
-                    const estadoAprobEl = document.getElementById('estadoAprobacionModalDash');
-                    if (estadoAprobEl) {
-                        estadoAprobEl.innerHTML = `<span class="badge bg-success fs-6 px-3 py-2">✅ Imagen aprobada</span>`;
-                    }
-                    const btnAprobarEl = document.getElementById('btnAprobarImagenModalDash');
-                    if (btnAprobarEl) btnAprobarEl.remove();
+                    renderControlesAprobacionModalDash(id, nuevoEstado);
                 } else {
-                    Swal.fire('Error', json.message || 'No se pudo aprobar la imagen.', 'error');
+                    Swal.fire('Error', json.message || 'No se pudo actualizar el estado de la imagen.', 'error');
                 }
             } catch (e) {
                 Swal.fire('Error', 'No se pudo conectar con el servidor.', 'error');
@@ -752,8 +795,7 @@
 
             let idxActual = Math.max(0, Math.min(indiceInicial, imgs.length - 1));
             const tieneVarias = imgs.length > 1;
-            const yaAprobada = Number(at.imagen_aprobada) === 1;
-            const puedeAprobar = esUsuarioDelegado() && !yaAprobada;
+            const estadoInicialImg = Number(at.imagen_aprobada || 0);
 
             const actualizarVistaCarrusel = () => {
                 const imgEl = document.getElementById('carruselImgActual');
@@ -784,21 +826,14 @@
                     <div class="mt-2 small fw-semibold text-muted" id="carruselContador">
                         ${tieneVarias ? `Imagen ${idxActual + 1} de ${imgs.length}` : '1 imagen adjunta'}
                     </div>
-                    <div class="mt-2" id="estadoAprobacionModalDash">
-                        ${yaAprobada ? '<span class="badge bg-success fs-6 px-3 py-2">✅ Imagen aprobada</span>' : ''}
-                    </div>
-                    <div class="d-flex justify-content-center gap-2 mt-3">
-                        ${puedeAprobar ? `<button type="button" id="btnAprobarImagenModalDash" class="btn btn-success fw-semibold px-4">Aprobar</button>` : ''}
-                        <button type="button" id="btnCerrarGaleriaModalDash" class="btn fw-semibold px-4 text-white" style="background-color: #8B1E28;">Cerrar</button>
-                    </div>
+                    <div class="mt-2" id="estadoAprobacionModalDash"></div>
+                    <div class="d-flex justify-content-center gap-2 mt-3" id="accionesAprobacionModalDash"></div>
                 `,
                 showConfirmButton: false,
                 width: '720px',
                 didOpen: () => {
                     const prevBtn = document.getElementById('btnCarruselPrev');
                     const nextBtn = document.getElementById('btnCarruselNext');
-                    const btnAprobar = document.getElementById('btnAprobarImagenModalDash');
-                    const btnCerrar = document.getElementById('btnCerrarGaleriaModalDash');
 
                     if (prevBtn) {
                         prevBtn.addEventListener('click', () => {
@@ -812,12 +847,7 @@
                             actualizarVistaCarrusel();
                         });
                     }
-                    if (btnAprobar) {
-                        btnAprobar.addEventListener('click', () => aprobarImagenAtencionDash(id));
-                    }
-                    if (btnCerrar) {
-                        btnCerrar.addEventListener('click', () => Swal.close());
-                    }
+                    renderControlesAprobacionModalDash(id, estadoInicialImg);
                     document.addEventListener('keydown', onKeyDown);
                 },
                 willClose: () => {
@@ -1474,9 +1504,7 @@
             const calidadDetalle = infoDir.esDirigente
                 ? `<p class="mb-1"><strong>Representación:</strong> <span class="badge-dirigente-destacado">🏛️ ${infoDir.cargo} · ${infoDir.organizacion}</span></p>`
                 : '';
-            const estadoImgDetalle = Number(at.imagen_aprobada) === 1
-                ? `<span class="badge bg-success ms-2">✅ Imagen aprobada</span>`
-                : '';
+            const estadoImgDetalle = obtenerBadgeEstadoImagenHtml(at, imgs, 'ms-2');
             const imagenDetalle = imgs.length > 0
                 ? `<hr><p class="mb-2"><strong>Evidencias adjuntas (${imgs.length}):</strong> ${estadoImgDetalle}</p>
                 <div class="d-flex flex-wrap gap-2">
