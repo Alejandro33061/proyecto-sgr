@@ -293,7 +293,7 @@
                                         <input type="radio" class="btn-check" name="regNaturaleza" id="natAtencion" value="ATENCION" checked>
                                         <label class="btn btn-outline-secondary w-100 text-start fw-semibold" for="natAtencion">
                                             👥 Atención Ciudadana
-                                            <div class="small fw-normal opacity-75">Demanda espontánea en mesón o terreno</div>
+                                            <div class="small fw-normal opacity-75">Ir / Devolver a Gestión Territorial</div>
                                         </label>
                                     </div>
                                     <div class="col-md-4">
@@ -1288,6 +1288,19 @@
 
             if (data.success) {
                 modalTuboBS.hide();
+
+                if (vistaUrl === 'cartas' && natSeleccionada === 'ATENCION') {
+                    await Swal.fire({
+                        icon: 'success',
+                        title: id ? 'Devuelto a Gestión Territorial' : 'Atención Creada',
+                        text: 'Redirigiendo al tablero de Gestión Territorial...',
+                        timer: 1600,
+                        showConfirmButton: false
+                    });
+                    window.location.href = 'dashboard.html';
+                    return;
+                }
+
                 const sinPuntaje = Number(data.puntua_semaforo) === 0;
                 Swal.fire({
                     icon: sinPuntaje ? 'info' : 'success',

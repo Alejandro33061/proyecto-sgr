@@ -32,7 +32,7 @@ Aplicación web para registrar, derivar y hacer seguimiento a las atenciones ciu
 
 ## Usuarios de demostración
 
-|            Rol                |       Delegación / Sector       |   Usuario    |       Correo                 | Contraseña 
+|        Rol                |       Delegación / Sector       |   Usuario    |       Correo                 | Contraseña 
 
 |   Administrador               |     Todas (Comunal)             |   admin      |   admin@laserena.cl          | admin1234 
 |   Delegado*                   |     DEL-001 \| Sector Centro    |   alan.vk    |   alan.vk@laserena.cl        | delegado1234 

@@ -647,8 +647,8 @@
 
                 const bloqueDirigenteCard = infoDir.esDirigente
                     ? `<div class="mt-1 mb-1">
-                           <span class="badge-dirigente-destacado">🏛️ ${infoDir.cargo} · ${infoDir.organizacion}</span>
-                       </div>`
+                        <span class="badge-dirigente-destacado">🏛️ ${infoDir.cargo} · ${infoDir.organizacion}</span>
+                    </div>`
                     : '';
 
                 const claseCard = infoDir.esDirigente
@@ -926,6 +926,37 @@
             }
         }
 
+        function generarHtmlSelectorNaturaleza(prefijoId, valorPorDefecto = 'ATENCION') {
+            return `
+                <div class="mb-3">
+                    <label class="fw-bold mb-1">Naturaleza del Requerimiento (Seleccione una opción) *</label>
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <input type="radio" class="btn-check" name="${prefijoId}-naturaleza" id="${prefijoId}-nat-atencion" value="ATENCION" ${valorPorDefecto === 'ATENCION' ? 'checked' : ''}>
+                            <label class="btn btn-outline-secondary w-100 h-100 text-start fw-semibold p-2" for="${prefijoId}-nat-atencion">
+                                👥 Atención Ciudadana
+                                <div class="small fw-normal opacity-75" style="font-size: 0.78rem;">Demanda espontánea en mesón o terreno</div>
+                            </label>
+                        </div>
+                        <div class="col-md-4">
+                            <input type="radio" class="btn-check" name="${prefijoId}-naturaleza" id="${prefijoId}-nat-carta" value="CARTA" ${valorPorDefecto === 'CARTA' ? 'checked' : ''}>
+                            <label class="btn btn-outline-primary w-100 h-100 text-start fw-semibold p-2" for="${prefijoId}-nat-carta">
+                                📄 Carta Formal
+                                <div class="small fw-normal opacity-75" style="font-size: 0.78rem;">Oficio o carta ingresada por vecino/JJVV</div>
+                            </label>
+                        </div>
+                        <div class="col-md-4">
+                            <input type="radio" class="btn-check" name="${prefijoId}-naturaleza" id="${prefijoId}-nat-compromiso" value="COMPROMISO" ${valorPorDefecto === 'COMPROMISO' ? 'checked' : ''}>
+                            <label class="btn btn-outline-warning text-dark w-100 h-100 text-start fw-semibold p-2" for="${prefijoId}-nat-compromiso">
+                                🤝 Compromiso Territorial
+                                <div class="small fw-normal opacity-75" style="font-size: 0.78rem;">Acuerdo adquirido en reunión o visita</div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
         async function abrirModalNuevaAtencion() {
             if (tiposGlobales.length === 0) await cargarCatalogos();
 
@@ -959,6 +990,8 @@
                 title: 'Ingreso de Atención',
                 html: `
                     <div class="text-start" style="font-size: 0.9rem;">
+                        ${generarHtmlSelectorNaturaleza('sw-at', 'ATENCION')}
+
                         <div class="row mb-2">
                             <div class="col-md-4">
                                 <label class="fw-bold mb-1">RUT / Documento *</label>
@@ -977,25 +1010,24 @@
                         <div id="sw-dirigente-info" style="display: none;"></div>
 
                         <div class="row mb-2">
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="fw-bold mb-1">Delegación de atención *</label>
                                 <div id="sw-at-del-container">
                                     <input id="sw-at-del-display" class="form-control bg-light" value="${delInicial} [${etiquetaOrigenDel}]" readonly disabled>
                                     <input type="hidden" id="sw-at-del-val" value="${delInicial}">
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="fw-bold mb-1">Tipo de Atención *</label>
                                 <select id="sw-at-tipo" class="form-select" onchange="actualizarSubTiposModal(${adminCentral})">
                                     ${opcionesTiposHTML}
                                 </select>
                             </div>
-                        </div>
-
-                        <div class="mb-2">
-                            <label class="fw-bold mb-1">Sub Atención *</label>
-                            <select id="sw-at-sub" class="form-select">
-                            </select>
+                            <div class="col-md-4">
+                                <label class="fw-bold mb-1">Sub Atención *</label>
+                                <select id="sw-at-sub" class="form-select">
+                                </select>
+                            </div>
                         </div>
 
                         <div class="mb-2">
@@ -1014,7 +1046,7 @@
                         </div>
                     </div>
                 `,
-                width: '720px',
+                width: '780px',
                 showCancelButton: true,
                 confirmButtonColor: '#8B1E28',
                 confirmButtonText: 'Guardar atención',
@@ -1029,6 +1061,7 @@
                     const delegacionFinal = document.getElementById('sw-at-del-val').value;
                     const tipo = document.getElementById('sw-at-tipo').value;
                     const sub = document.getElementById('sw-at-sub').value;
+                    const naturalezaDestino = document.querySelector('input[name="sw-at-naturaleza"]:checked')?.value || 'ATENCION';
                     let descripcion = document.getElementById('sw-at-desc').value.trim();
                     const imagenFiles = Array.from(document.getElementById('sw-at-imagen').files || []);
 
@@ -1039,6 +1072,11 @@
 
                     if (!descripcion) {
                         Swal.showValidationMessage('Por favor ingresa la Descripción de la atención.');
+                        return false;
+                    }
+
+                    if (naturalezaDestino !== 'ATENCION' && !telefono) {
+                        Swal.showValidationMessage('El teléfono de contacto es obligatorio para registrar Carta Formal o Compromiso.');
                         return false;
                     }
 
@@ -1053,6 +1091,13 @@
                         descripcion = `[Atención como Persona Natural] ${descripcion}`;
                     }
 
+                    const esCartaOCompromiso = naturalezaDestino === 'CARTA' || naturalezaDestino === 'COMPROMISO';
+                    if (naturalezaDestino === 'CARTA') {
+                        descripcion = `[Carta Formal] ${descripcion}`;
+                    } else if (naturalezaDestino === 'COMPROMISO') {
+                        descripcion = `[Compromiso Territorial] ${descripcion}`;
+                    }
+
                     return {
                         rut: rutInput,
                         solicitante: solicitante,
@@ -1063,7 +1108,9 @@
                         sub_atencion: sub,
                         descripcion: descripcion,
                         estado: 'INGRESADO',
+                        es_carta_compromiso: esCartaOCompromiso ? '1' : '0',
                         id_trimestre: obtenerIdTrimestreActivo() || undefined,
+                        naturalezaDestino,
                         imagenFiles
                     };
                 }
@@ -1072,7 +1119,7 @@
                     try {
                         const formData = new FormData();
                         Object.entries(result.value).forEach(([k, v]) => {
-                            if (k !== 'imagenFiles' && v !== undefined && v !== null) {
+                            if (k !== 'imagenFiles' && k !== 'naturalezaDestino' && v !== undefined && v !== null) {
                                 formData.append(k, v);
                             }
                         });
@@ -1087,6 +1134,17 @@
                         });
                         const json = await response.json();
                         if (json.success) {
+                            if (result.value.naturalezaDestino !== 'ATENCION') {
+                                await Swal.fire({
+                                    icon: 'success',
+                                    title: 'Derivado a Cartas / Compromisos',
+                                    text: 'El registro fue creado y redirigiendo a la pestaña de Cartas y Compromisos...',
+                                    timer: 1700,
+                                    showConfirmButton: false
+                                });
+                                window.location.href = 'tubo.html?vista=cartas';
+                                return;
+                            }
                             Swal.fire('¡Registrado!', json.message || 'La atención ha sido guardada en estado INGRESADO.', 'success');
                             cargarAtencionesBD(paginaActual);
                         } else {
@@ -1145,6 +1203,8 @@
                 title: `Editar Atención #${id}`,
                 html: `
                     <div class="text-start" style="font-size: 0.9rem;">
+                        ${generarHtmlSelectorNaturaleza('sw-edit-at', 'ATENCION')}
+
                         <div class="row mb-2">
                             <div class="col-md-4">
                                 <label class="fw-bold mb-1">RUT / Documento *</label>
@@ -1161,30 +1221,29 @@
                         </div>
 
                         <div class="row mb-2">
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <label class="fw-bold mb-1">Delegación *</label>
                                 <div id="sw-edit-del-container">
                                     <input id="sw-edit-at-del" class="form-control bg-light" value="${at.delegacion || ''}" readonly>
                                 </div>
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <label class="fw-bold mb-1">Tipo de Atención *</label>
                                 <select id="sw-edit-at-tipo" class="form-select" onchange="actualizarSubTiposModalEdit()">
                                     ${opcionesTiposHTML}
                                 </select>
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-md-3">
+                                <label class="fw-bold mb-1">Sub Atención *</label>
+                                <select id="sw-edit-at-sub" class="form-select">
+                                </select>
+                            </div>
+                            <div class="col-md-3">
                                 <label class="fw-bold mb-1">Estado *</label>
                                 <select id="sw-edit-at-estado" class="form-select">
                                     ${opcionesEstadoHTML}
                                 </select>
                             </div>
-                        </div>
-
-                        <div class="mb-2">
-                            <label class="fw-bold mb-1">Sub Atención *</label>
-                            <select id="sw-edit-at-sub" class="form-select">
-                            </select>
                         </div>
 
                         <div class="mb-2">
@@ -1199,7 +1258,7 @@
                         </div>
                     </div>
                 `,
-                width: '720px',
+                width: '780px',
                 showCancelButton: true,
                 confirmButtonColor: '#8B1E28',
                 confirmButtonText: 'Actualizar',
@@ -1216,6 +1275,7 @@
                     const tipo = document.getElementById('sw-edit-at-tipo').value;
                     const sub = document.getElementById('sw-edit-at-sub').value;
                     const estado = document.getElementById('sw-edit-at-estado').value;
+                    const naturalezaEdit = document.querySelector('input[name="sw-edit-at-naturaleza"]:checked')?.value || 'ATENCION';
                     const descripcion = document.getElementById('sw-edit-at-desc').value.trim();
                     const imagenFiles = Array.from(document.getElementById('sw-edit-at-imagen').files || []);
 
@@ -1227,6 +1287,18 @@
                         Swal.showValidationMessage('La descripción es obligatoria.');
                         return false;
                     }
+                    if (naturalezaEdit !== 'ATENCION' && !telefono) {
+                        Swal.showValidationMessage('El teléfono de contacto es obligatorio para derivar como Carta o Compromiso.');
+                        return false;
+                    }
+
+                    const esCartaEdit = naturalezaEdit === 'CARTA' || naturalezaEdit === 'COMPROMISO';
+                    let descFinalEdit = descripcion.replace(/^\[(Carta Formal|Compromiso Territorial)\]\s*/i, '').trim();
+                    if (naturalezaEdit === 'CARTA') {
+                        descFinalEdit = `[Carta Formal] ${descFinalEdit}`;
+                    } else if (naturalezaEdit === 'COMPROMISO') {
+                        descFinalEdit = `[Compromiso Territorial] ${descFinalEdit}`;
+                    }
 
                     return {
                         rut: rutInput,
@@ -1236,9 +1308,11 @@
                         usuario_responsable: at.usuario_responsable,
                         tipo_atencion: tipo,
                         sub_atencion: sub,
-                        descripcion: descripcion,
+                        descripcion: descFinalEdit,
                         estado: estado,
+                        es_carta_compromiso: esCartaEdit ? '1' : '0',
                         imagenes_mantener: JSON.stringify(imagenesConservadasEditDash),
+                        naturalezaEdit,
                         imagenFiles
                     };
                 }
@@ -1246,7 +1320,7 @@
                 if (result.isConfirmed) {
                     const formData = new FormData();
                     Object.entries(result.value).forEach(([k, v]) => {
-                        if (k !== 'imagenFiles' && v !== undefined && v !== null) {
+                        if (k !== 'imagenFiles' && k !== 'naturalezaEdit' && v !== undefined && v !== null) {
                             formData.append(k, v);
                         }
                     });
@@ -1261,6 +1335,17 @@
                     });
                     const json = await res.json();
                     if (json.success) {
+                        if (result.value.naturalezaEdit !== 'ATENCION') {
+                            await Swal.fire({
+                                icon: 'success',
+                                title: '¡Derivado!',
+                                text: 'El registro se envió a Cartas y Compromisos.',
+                                timer: 1600,
+                                showConfirmButton: false
+                            });
+                            window.location.href = 'tubo.html?vista=cartas';
+                            return;
+                        }
                         Swal.fire('¡Actualizado!', 'Atención modificada correctamente.', 'success');
                         cargarAtencionesBD(paginaActual);
                     } else {
@@ -1328,9 +1413,9 @@
                 : '';
             const imagenDetalle = imgs.length > 0
                 ? `<hr><p class="mb-2"><strong>Evidencias adjuntas (${imgs.length}):</strong></p>
-                   <div class="d-flex flex-wrap gap-2">
-                       ${imgs.map((u, idx) => `<img src="${u}" alt="Evidencia" class="rounded border" style="width:110px;height:110px;object-fit:cover;cursor:pointer;" onclick="verGaleriaAtencion(${id}, ${idx})">`).join('')}
-                   </div>`
+                <div class="d-flex flex-wrap gap-2">
+                    ${imgs.map((u, idx) => `<img src="${u}" alt="Evidencia" class="rounded border" style="width:110px;height:110px;object-fit:cover;cursor:pointer;" onclick="verGaleriaAtencion(${id}, ${idx})">`).join('')}
+                </div>`
                 : '';
 
             Swal.fire({
