@@ -413,6 +413,16 @@
         let calidadModalSeleccionada = null;
         let imagenesConservadasTubo = [];
 
+        function esUsuarioDelegado() {
+            try {
+                const usr = JSON.parse(localStorage.getItem('sgr_user'));
+                if (!usr || !usr.rol) return false;
+                return String(usr.rol).toLowerCase().includes('delegado');
+            } catch (e) {
+                return false;
+            }
+        }
+
         function obtenerListaImagenes(item) {
             if (!item) return [];
             if (Array.isArray(item.imagenes)) return item.imagenes.filter(Boolean);
@@ -515,6 +525,33 @@
             await cargarTubo(1);
         });
 
+        async function aprobarImagenRegistro(id) {
+            try {
+                const res = await fetch(`/api/atenciones/${id}/aprobar-imagen`, {
+                    method: 'PATCH',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const json = await res.json();
+                if (json.success) {
+                    const item = registrosTuboRaw.find(r => String(r.id_atencion) === String(id));
+                    if (item) item.imagen_aprobada = 1;
+                    aplicarFiltroNaturalezaYRenderizar(paginaTablaTubo);
+
+                    const estadoAprobEl = document.getElementById('estadoAprobacionModalTubo');
+                    if (estadoAprobEl) {
+                        estadoAprobEl.innerHTML = `<span class="badge bg-success fs-6 px-3 py-2">✅ Imagen aprobada</span>`;
+                    }
+                    const btnAprobarEl = document.getElementById('btnAprobarImagenModalTubo');
+                    if (btnAprobarEl) btnAprobarEl.remove();
+                } else {
+                    Swal.fire('Error', json.message || 'No se pudo aprobar la imagen.', 'error');
+                }
+            } catch (e) {
+                Swal.fire('Error', 'No se pudo conectar con el servidor.', 'error');
+            }
+        }
+
         function verGaleriaRegistro(id, indiceInicial = 0) {
             const item = registrosTuboRaw.find(r => String(r.id_atencion) === String(id));
             const imgs = obtenerListaImagenes(item);
@@ -522,6 +559,8 @@
 
             let idxActual = Math.max(0, Math.min(indiceInicial, imgs.length - 1));
             const tieneVarias = imgs.length > 1;
+            const yaAprobada = Number(item.imagen_aprobada) === 1;
+            const puedeAprobar = esUsuarioDelegado() && !yaAprobada;
 
             const actualizarVistaCarrusel = () => {
                 const imgEl = document.getElementById('carruselImgActualTubo');
@@ -542,7 +581,7 @@
             };
 
             Swal.fire({
-                title: `Evidencia del Registro #${id}`,
+                title: `Evidencia de Atención #${id}`,
                 html: `
                     <div class="position-relative d-flex align-items-center justify-content-center bg-light rounded border p-2" style="min-height: 320px;">
                         ${tieneVarias ? `<button type="button" id="btnCarruselPrevTubo" class="btn btn-dark btn-sm position-absolute start-0 ms-2 rounded-circle shadow" style="width:38px;height:38px;z-index:5;">◀</button>` : ''}
@@ -552,13 +591,22 @@
                     <div class="mt-2 small fw-semibold text-muted" id="carruselContadorTubo">
                         ${tieneVarias ? `Imagen ${idxActual + 1} de ${imgs.length}` : '1 imagen adjunta'}
                     </div>
+                    <div class="mt-2" id="estadoAprobacionModalTubo">
+                        ${yaAprobada ? '<span class="badge bg-success fs-6 px-3 py-2">✅ Imagen aprobada</span>' : ''}
+                    </div>
+                    <div class="d-flex justify-content-center gap-2 mt-3">
+                        ${puedeAprobar ? `<button type="button" id="btnAprobarImagenModalTubo" class="btn btn-success fw-semibold px-4">Aprobar</button>` : ''}
+                        <button type="button" id="btnCerrarGaleriaModalTubo" class="btn fw-semibold px-4 text-white" style="background-color: #8B1E28;">Cerrar</button>
+                    </div>
                 `,
-                confirmButtonColor: '#8B1E28',
-                confirmButtonText: 'Cerrar',
+                showConfirmButton: false,
                 width: '720px',
                 didOpen: () => {
                     const prevBtn = document.getElementById('btnCarruselPrevTubo');
                     const nextBtn = document.getElementById('btnCarruselNextTubo');
+                    const btnAprobar = document.getElementById('btnAprobarImagenModalTubo');
+                    const btnCerrar = document.getElementById('btnCerrarGaleriaModalTubo');
+
                     if (prevBtn) {
                         prevBtn.addEventListener('click', () => {
                             idxActual = (idxActual - 1 + imgs.length) % imgs.length;
@@ -570,6 +618,12 @@
                             idxActual = (idxActual + 1) % imgs.length;
                             actualizarVistaCarrusel();
                         });
+                    }
+                    if (btnAprobar) {
+                        btnAprobar.addEventListener('click', () => aprobarImagenRegistro(id));
+                    }
+                    if (btnCerrar) {
+                        btnCerrar.addEventListener('click', () => Swal.close());
                     }
                     document.addEventListener('keydown', onKeyDown);
                 },
@@ -906,6 +960,7 @@
                 const jsonItem = JSON.stringify(item).replace(/'/g, "&#39;");
                 const badgeTipo = obtenerBadgeNaturalezaHtml(item);
                 const badgeFelic = item.tiene_felicitacion_formal ? '<span class="badge bg-success ms-1">⭐ Felicitación</span>' : '';
+                const badgeImgAprob = Number(item.imagen_aprobada) === 1 ? '<span class="badge bg-success ms-1">✅ Imagen aprobada</span>' : '';
                 const badgeOrigen = obtenerBadgeOrigen(item);
                 const badgePuntaje = obtenerBadgePuntaje(item);
                 const infoDir = extraerInfoDirigenteTubo(item);
@@ -922,7 +977,7 @@
                 tbody.innerHTML += `
                     <tr>
                         <td class="fw-bold">#${item.id_atencion}</td>
-                        <td>${badgeTipo}${badgeFelic}${badgePuntaje}${badgeOrigen}</td>
+                        <td>${badgeTipo}${badgeFelic}${badgeImgAprob}${badgePuntaje}${badgeOrigen}</td>
                         <td>
                             <div class="fw-bold">${infoDir.solicitanteLimpio}</div>
                             ${badgeDirHtml}
@@ -968,6 +1023,7 @@
                         : (item.es_gestion_interna ? 'es-interna' : ''));
                 const badgeTipo = obtenerBadgeNaturalezaHtml(item);
                 const badgeFelic = item.tiene_felicitacion_formal ? '<span class="badge bg-success ms-1">⭐ Felicitación</span>' : '';
+                const badgeImgAprob = Number(item.imagen_aprobada) === 1 ? '<span class="badge bg-success ms-1">✅ Imagen aprobada</span>' : '';
                 const badgeOrigen = obtenerBadgeOrigen(item);
                 const badgePuntaje = obtenerBadgePuntaje(item);
                 const descLimpia = limpiarPrefijoDescripcion(item.descripcion);
@@ -987,7 +1043,7 @@
                     colEl.innerHTML += `
                         <div class="kanban-card ${claseExtra}" draggable="true" ondragstart="iniciarArrastre(event, ${item.id_atencion})">
                             <div class="d-flex justify-content-between align-items-start gap-1 mb-1">
-                                <div class="d-flex flex-wrap gap-1 align-items-center">${badgeTipo}${badgeFelic}${badgePuntaje}${badgeOrigen}</div>
+                                <div class="d-flex flex-wrap gap-1 align-items-center">${badgeTipo}${badgeFelic}${badgeImgAprob}${badgePuntaje}${badgeOrigen}</div>
                                 <small class="text-muted fw-bold">#${item.id_atencion}</small>
                             </div>
                             <div class="fw-bold text-dark mt-1">${infoDir.solicitanteLimpio}</div>

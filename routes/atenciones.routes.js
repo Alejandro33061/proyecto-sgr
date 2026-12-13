@@ -6,6 +6,13 @@ const multer = require('multer');
 const { db } = require('../config/db');
 const { protegerRutaAdmin } = require('../middlewares/auth');
 
+// Crea automáticamente la columna imagen_aprobada en MySQL si aún no existe
+db.query('ALTER TABLE atenciones ADD COLUMN imagen_aprobada TINYINT(1) DEFAULT 0', (err) => {
+    if (err && err.code !== 'ER_DUP_FIELDNAME') {
+        console.error('Aviso al verificar columna imagen_aprobada:', err.message);
+    }
+});
+
 const uploadDir = path.join(__dirname, '../public/uploads/atenciones');
 if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
@@ -265,8 +272,8 @@ router.post('/atenciones', upload.array('imagen_evidencia', 10), (req, res) => {
 
         const query = `
             INSERT INTO atenciones 
-            (rut, solicitante, telefono_solicitante, delegacion, usuario_responsable, tipo_atencion, sub_atencion, descripcion, fecha_gestion, estado, es_carta_compromiso, es_gestion_interna, tiene_felicitacion_formal, puntua_semaforo, id_trimestre, id_trimestre_origen, imagen_url) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (rut, solicitante, telefono_solicitante, delegacion, usuario_responsable, tipo_atencion, sub_atencion, descripcion, fecha_gestion, estado, es_carta_compromiso, es_gestion_interna, tiene_felicitacion_formal, puntua_semaforo, id_trimestre, id_trimestre_origen, imagen_url, imagen_aprobada) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
         `;
 
         db.query(
@@ -335,7 +342,6 @@ router.put('/atenciones/:id', upload.array('imagen_evidencia', 10), (req, res) =
 
         if (imagenes_mantener !== undefined) {
             conservadas = parsearImagenes(imagenes_mantener);
-            // Borrar físicamente las imágenes que el usuario eliminó
             actualesBD.forEach(url => {
                 if (!conservadas.includes(url)) {
                     eliminarArchivoFisico(url);
@@ -429,6 +435,24 @@ router.put('/atenciones/:id', upload.array('imagen_evidencia', 10), (req, res) =
                 }
             );
         }
+    });
+});
+
+// Aprobar evidencia fotográfica (Exclusivo para Delegado)
+router.patch('/atenciones/:id/aprobar-imagen', (req, res) => {
+    const { id } = req.params;
+    const rolUsuario = ((req.session && req.session.usuario && req.session.usuario.rol) || '').toLowerCase();
+
+    if (!rolUsuario.includes('delegado')) {
+        return res.status(403).json({
+            success: false,
+            message: 'Solo el Delegado puede aprobar las imágenes de evidencia.'
+        });
+    }
+
+    db.query('UPDATE atenciones SET imagen_aprobada = 1 WHERE id_atencion = ?', [id], (err) => {
+        if (err) return res.status(500).json({ success: false, message: err.message });
+        res.json({ success: true, imagen_aprobada: 1, message: 'Imagen aprobada correctamente.' });
     });
 });
 

@@ -36,6 +36,7 @@ app.use(express.static(__dirname));
 db.query(`USE \`${DB_NAME}\``, (err) => {
     if (!err) {
         db.query("ALTER TABLE atenciones ADD COLUMN imagen_url VARCHAR(255) NULL DEFAULT NULL", () => {});
+        db.query("ALTER TABLE atenciones ADD COLUMN imagen_aprobada TINYINT(1) DEFAULT 0", () => {});
         db.query("ALTER TABLE items_metas ADD COLUMN id_trimestre INT NULL DEFAULT NULL", () => {});
         db.query("ALTER TABLE usuarios MODIFY COLUMN clave VARCHAR(255) NOT NULL", () => {});
         db.query("ALTER TABLE usuarios ADD COLUMN requiere_cambio_clave TINYINT(1) DEFAULT 0", () => {});
